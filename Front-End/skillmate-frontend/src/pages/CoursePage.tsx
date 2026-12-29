@@ -1,6 +1,6 @@
 import { CheckCircleIcon } from "@heroicons/react/24/solid";
 import React, { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { Alert, Card, LevelBadge, ProgressBar, Spinner } from "../components/ui";
 import { useAuth } from "../contexts/useAuth";
 import type { Course, Progress, Review, Topic } from "../services/api";
@@ -13,6 +13,8 @@ export const CoursePage: React.FC = () => {
 };
 
 const CourseView: React.FC<{ id: string }> = ({ id }) => {
+  // Passed along right after the course was generated
+  const skippedTopics: string[] = useLocation().state?.skippedTopics ?? [];
   const [course, setCourse] = useState<Course | null>(null);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -113,6 +115,11 @@ const CourseView: React.FC<{ id: string }> = ({ id }) => {
         )}
       </Card>
       <Alert>{error}</Alert>
+      {skippedTopics.length > 0 && (
+        <p className="mb-6 bg-yellow-50 border border-yellow-200 text-yellow-800 px-4 py-3 rounded">
+          No suitable video was found for: {skippedTopics.join(", ")}.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 min-w-0">

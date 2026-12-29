@@ -142,8 +142,7 @@ public class UserService {
                 return ResponseEntity.badRequest()
                         .body(createResponseUtil.createResponseBody(false, "New password cannot be same as your previous password"));
             }else{
-                authenticatedUser.setPassword(passwordEncoder.encode(newPassword));
-                userRepository.save(authenticatedUser);
+                userRepository.updatePassword(authenticatedUser.getId(), passwordEncoder.encode(newPassword));
                 log.info("Password successfully reset for user: {}", authenticatedUser.getEmail());
                 return ResponseEntity.ok().body(createResponseUtil.createResponseBody(true, "Password successfully changed"));
             }
@@ -166,11 +165,9 @@ public class UserService {
                         .body(createResponseUtil.createResponseBody(false, "Name cannot be empty"));
             }else{
                 String oldFirstName = authenticatedUser.getFirstName();
-                String oldLastName = authenticatedUser.getLastName();
 
-                authenticatedUser.setFirstName(newFirstName.trim());
-                authenticatedUser.setLastName(newLastName != null ? newLastName.trim() : "");
-                userRepository.save(authenticatedUser);
+                userRepository.updateName(authenticatedUser.getId(), newFirstName.trim(),
+                        newLastName != null ? newLastName.trim() : "");
                 log.info("Name successfully updated for user: {} from '{}' to '{}'", 
                     authenticatedUser.getEmail(), oldFirstName, newFirstName.trim());
                 return ResponseEntity.ok().body(createResponseUtil.createResponseBody(true, "Name successfully updated"));

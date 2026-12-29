@@ -1,0 +1,73 @@
+"""Checks the worker against the message examples shared with the Java API."""
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import httpx
+import pytest
+
+from src.generation.api_client import ApiUnavailable, GenerationApi, JobLost
+from src.generation.course import VideoChoice
+
+CONTRACTS = Path(__file__).parents[3] / "contracts" / "generation"
+
+
+def example(name):
+    return json.loads((CONTRACTS / f"{name}.json").read_text())
+
+
+class Server:
+    def __init__(self, *replies):
+        self.replies, self.requests, self.waits = list(replies), [], []
+        self.api = GenerationApi("http://api", "key", client=httpx.Client(transport=httpx.MockTransport(self)),
+                                 sleep=self.waits.append)
+
+    def __call__(self, request):
+        self.requests.append(request)
+        reply = self.replies.pop(0) if self.replies else 204
+        if isinstance(reply, Exception):
+            raise reply
+        return reply if isinstance(reply, httpx.Response) else httpx.Response(reply)
+
+
+def test_claims_new_and_resumed_jobs():
+    server = Server(httpx.Response(200, json=example("claimed-new")), httpx.Response(200, json=example("claimed-resumed")), 204)
+    new, resumed = server.api.claim(), server.api.claim()
+    assert (new.id, new.attempt, new.subject, new.level) == ("job-1", 1, "Python", "beginner")
+    assert (new.topics, new.finished) == (None, frozenset())
+    assert (resumed.topics, resumed.finished) == (["Variables", "Loops"], frozenset({0}))
+    assert server.api.claim() is None
+    assert server.requests[0].url == "http://api/internal/generation/claim"
+    assert server.requests[0].headers["X-API-Key"] == "key"
+
+
+@pytest.mark.parametrize("send,path,message", [
+    (lambda api, job: api.plan(job, ["Variables", "Loops"]), "plan", "plan"),
+    (lambda api, job: api.save_topic(job, 1, VideoChoice("aaaaaaaaaaa", "Clear explanation")), "topics/1", "topic-with-video"),
+    (lambda api, job: api.save_topic(job, 0, None), "topics/0", "topic-without-video"),
+    (lambda api, job: api.renew(job), "renew", "renew"),
+    (lambda api, job: api.postpone(job, datetime(2026, 1, 1, 8, tzinfo=timezone.utc)), "postpone", "postpone"),
+    (lambda api, job: api.fail(job, temporary=True), "fail", "fail"),
+    (lambda api, job: api.complete(job), "complete", "complete"),
+])
+def test_sends_the_agreed_messages(send, path, message):
+    server = Server(httpx.Response(200, json=example("claimed-new")))
+    send(server.api, server.api.claim())
+    assert server.requests[1].url.path == f"/internal/generation/job-1/{path}"
+    assert json.loads(server.requests[1].content) == example(message)
+
+
+def test_conflict_means_the_job_is_lost():
+    server = Server(httpx.Response(200, json=example("claimed-new")), 409)
+    job = server.api.claim()
+    with pytest.raises(JobLost):
+        server.api.renew(job)
+    assert len(server.requests) == 2
+
+
+def test_short_outages_are_bridged_and_long_ones_reported():
+    server = Server(503, httpx.ConnectError("down"), 204)
+    assert server.api.claim() is None
+    assert len(server.waits) == 2
+    with pytest.raises(ApiUnavailable):
+        Server(*[503] * 20).api.claim()

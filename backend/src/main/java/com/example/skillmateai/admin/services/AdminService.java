@@ -5,6 +5,7 @@ import com.example.skillmateai.content.entities.UserCourseProgressEntity;
 import com.example.skillmateai.content.repositories.CoursePathRepository;
 import com.example.skillmateai.content.repositories.TopicRepository;
 import com.example.skillmateai.content.repositories.UserCourseProgressRepository;
+import com.example.skillmateai.generation.GenerationService;
 import com.example.skillmateai.user.entities.UserEntity;
 import com.example.skillmateai.user.repositories.UserRepository;
 import com.example.skillmateai.user.repositories.UserVerificationRepository;
@@ -28,6 +29,7 @@ public class AdminService {
     private final TopicRepository topicRepository;
     private final UserCourseProgressRepository userCourseProgressRepository;
     private final UserVerificationRepository userVerificationRepository;
+    private final GenerationService generationService;
 
     public List<UserEntity> getAllUsers() {
         try {
@@ -71,6 +73,7 @@ public class AdminService {
                 log.info("Deleted {} course paths created by user {}", userCoursePaths.size(), userId);
             }
 
+            generationService.deleteForUser(userId);
             userVerificationRepository.deleteByUserEmail(user.getEmail());
 
             // Finally delete the user
@@ -108,26 +111,7 @@ public class AdminService {
                 log.info("Deleted {} progress records for course path {}", progressRecords.size(), coursePathId);
             }
 
-            // Remove course path from users' enrolled lists
-            List<UserEntity> enrolledUsers = userRepository.findByEnrolledCoursePathsContaining(coursePathId);
-            for (UserEntity user : enrolledUsers) {
-                if (user.getEnrolledCoursePaths() != null) {
-                    user.getEnrolledCoursePaths().remove(coursePathId);
-                    userRepository.save(user);
-                }
-            }
-            if (!enrolledUsers.isEmpty()) {
-                log.info("Removed course path {} from {} users' enrolled lists", coursePathId, enrolledUsers.size());
-            }
-
-            // Remove it from the creator's list too
-            if (coursePath.getCreatorId() != null) {
-                userRepository.findById(coursePath.getCreatorId()).ifPresent(creator -> {
-                    if (creator.getCreatedCoursePaths() != null && creator.getCreatedCoursePaths().remove(coursePathId)) {
-                        userRepository.save(creator);
-                    }
-                });
-            }
+            userRepository.removeCourseFromAllUsers(coursePathId);
 
             // Finally delete the course path
             coursePathRepository.delete(coursePath);

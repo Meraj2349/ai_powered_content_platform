@@ -55,8 +55,7 @@ public class ForgotPasswordService {
                         .body(createResponseUtil.createResponseBody(false, "Password must be between 8 and 50 characters"));
 
             }else{
-                userResponse.getBody().setPassword((passwordEncoder.encode(newPassword)));
-                userRepository.save(userResponse.getBody());
+                userRepository.updatePassword(userResponse.getBody().getId(), passwordEncoder.encode(newPassword));
                 return ResponseEntity.ok().body(createResponseUtil.createResponseBody(true, "Password successfully changed"));
 
             }

@@ -1,0 +1,109 @@
+"""Takes jobs from the API and generates the courses, one at a time.
+
+Every finished topic is saved right away. If this process dies, its claim on the
+job runs out and the next attempt continues with the topics that are missing.
+"""
+import threading
+from contextlib import contextmanager
+from datetime import datetime, time, timedelta, timezone
+from typing import Callable, Iterator
+from zoneinfo import ZoneInfo
+
+from src.generation.api_client import ApiUnavailable, GenerationApi, Job, JobLost
+from src.generation.course import choose_video, plan_topics
+from src.generation.ports import ProviderError, QuotaExhausted, TextModel, VideoSearch
+
+RENEW_EVERY_SECONDS = 30  # a claim lasts 2 minutes
+IDLE_SECONDS = 5
+OUTAGE_SECONDS = 30
+YOUTUBE_TIME = ZoneInfo("America/Los_Angeles")
+
+
+def next_quota_reset(now: datetime) -> datetime:
+    """YouTube's daily quota starts anew at midnight Pacific time. One minute is added for clock differences."""
+    tomorrow = now.astimezone(YOUTUBE_TIME).date() + timedelta(days=1)
+    return datetime.combine(tomorrow, time(0, 1), YOUTUBE_TIME).astimezone(timezone.utc)
+
+
+class Worker:
+    def __init__(self, api: GenerationApi, model: TextModel, search: VideoSearch,
+                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+                 renew_every: float = RENEW_EVERY_SECONDS):
+        self._api = api
+        self._model = model
+        self._search = search
+        self._now = now
+        self._renew_every = renew_every
+
+    def run(self, stop: threading.Event) -> None:
+        while not stop.is_set():
+            try:
+                wait = 0 if self.process_next() else IDLE_SECONDS
+            except ApiUnavailable as e:
+                print(f"⚠️ {e}")
+                wait = OUTAGE_SECONDS
+            except Exception as e:  # the loop must outlive any single job
+                print(f"❌ Unexpected worker error: {e!r}")
+                wait = OUTAGE_SECONDS
+            stop.wait(wait)
+
+    def process_next(self) -> bool:
+        """Work on one job. Returns False if there was none."""
+        job = self._api.claim()
+        if job is None:
+            return False
+        print(f"🛠️ Job {job.id}, attempt {job.attempt}: {len(job.finished)} topics already done")
+        try:
+            with self._keep_claim(job):
+                self._generate(job)
+            print(f"✅ Job {job.id} finished")
+        except JobLost:
+            print(f"⚠️ Job {job.id} now belongs to another attempt or was deleted")
+        except ApiUnavailable as e:
+            print(f"⚠️ Leaving job {job.id} for a later attempt: {e}")
+        return True
+
+    def _generate(self, job: Job) -> None:
+        try:
+            topics = job.topics
+            if topics is None:
+                topics = plan_topics(job.subject, job.level, self._model)
+                self._api.plan(job, topics)
+            for position, topic in enumerate(topics):
+                if position in job.finished:
+                    continue
+                videos = self._search.search(f"{job.subject} {topic}")
+                self._api.save_topic(job, position, choose_video(topic, job.subject, job.level, videos, self._model))
+            self._api.complete(job)
+        except QuotaExhausted:
+            until = next_quota_reset(self._now())
+            print(f"⏳ Out of video searches, job {job.id} continues at {until}")
+            self._api.postpone(job, until)
+        except ProviderError as e:
+            print(f"❌ Job {job.id}: {e}")
+            self._api.fail(job, e.temporary)
+        except (JobLost, ApiUnavailable):
+            raise
+        except Exception as e:
+            print(f"❌ Job {job.id}, unexpected error: {e!r}")
+            self._api.fail(job, temporary=True)
+
+    @contextmanager
+    def _keep_claim(self, job: Job) -> Iterator[None]:
+        """Renew the claim in the background, since a single slow call can outlast it."""
+        done = threading.Event()
+
+        def renew() -> None:
+            while not done.wait(self._renew_every):
+                try:
+                    self._api.renew(job)
+                except (JobLost, ApiUnavailable):
+                    pass  # the next save reports it
+
+        thread = threading.Thread(target=renew, daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            done.set()
+            thread.join(timeout=5)

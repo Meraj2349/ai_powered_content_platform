@@ -1,6 +1,7 @@
 package com.example.skillmateai.user.controllers.user;
 
 import com.example.skillmateai.content.repositories.UserCourseProgressRepository;
+import com.example.skillmateai.generation.GenerationService;
 import com.example.skillmateai.user.dtos.ResetPasswordRequest;
 import com.example.skillmateai.user.dtos.UpdateNameRequest;
 import com.example.skillmateai.user.dtos.UpdateUserPreferencesRequest;
@@ -37,6 +38,9 @@ public class UserController {
     
     @Autowired
     private UserCourseProgressRepository userCourseProgressRepository;
+
+    @Autowired
+    private GenerationService generationService;
 
     @Autowired
     private UserService userService;
@@ -81,6 +85,7 @@ public class UserController {
 
             // Courses the user created stay available to the people enrolled in them
             userCourseProgressRepository.deleteAll(userCourseProgressRepository.findByUserId(authenticatedUser.getId()));
+            generationService.deleteForUser(authenticatedUser.getId());
             userVerificationRepository.deleteByUserEmail(authenticatedUser.getEmail());
             userRepository.deleteById(authenticatedUser.getId());
 

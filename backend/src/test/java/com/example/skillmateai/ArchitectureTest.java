@@ -19,4 +19,9 @@ class ArchitectureTest {
     static final ArchRule controllersGoThroughServices = freeze(noClasses()
             .that().haveSimpleNameEndingWith("Controller")
             .should().dependOnClassesThat().haveSimpleNameEndingWith("Repository"));
+
+    @ArchTest
+    static final ArchRule jobsAreChangedOnlyThroughGenerationService = noClasses()
+            .that().resideOutsideOfPackage("..generation..")
+            .should().dependOnClassesThat().resideInAnyPackage("..generation.persistence..", "..generation.domain..");
 }

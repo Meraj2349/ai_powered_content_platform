@@ -14,7 +14,7 @@ import { CoursesPage } from "./pages/CoursesPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { ExplorePage } from "./pages/ExplorePage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
-import { GenerateCoursePage } from "./pages/GenerateCoursePage";
+import { GenerateCoursePage } from "./features/generation/GenerateCoursePage";
 import { LoginPage } from "./pages/LoginPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SettingsPage } from "./pages/SettingsPage";

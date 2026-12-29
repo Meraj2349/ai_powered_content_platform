@@ -1,7 +1,6 @@
 package com.example.skillmateai.content.controllers;
 
 
-import com.example.skillmateai.content.dtos.GenerateCoursePathRequest;
 import com.example.skillmateai.content.dtos.EnrollCoursePathRequest;
 import com.example.skillmateai.content.dtos.AddReviewRequest;
 import com.example.skillmateai.content.entities.CoursePathEntity;
@@ -10,7 +9,6 @@ import com.example.skillmateai.content.utilities.CreateContentResponseUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,61 +27,6 @@ public class CoursePathController {
 
     @Autowired
     private CreateContentResponseUtil createContentResponseUtil;
-
-    @PostMapping("/generate")
-    public ResponseEntity<Map<String,Object>> generateCoursePath(@RequestBody GenerateCoursePathRequest request){
-        try {
-            // Check user verification
-            ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
-            if (verificationResult != null) {
-                return verificationResult;
-            }
-            
-            if(request == null){
-                return ResponseEntity.badRequest().body(createContentResponseUtil.basic(false, "Request body is required"));
-            }
-            if(request.getSubject() == null || request.getSubject().isBlank() || request.getDifficulty() == null || request.getDifficulty().isBlank()){
-                return ResponseEntity.badRequest().body(createContentResponseUtil.basic(false, "Subject and difficulty are required"));
-            }
-            if(request.getSubject().length() > 200){
-                return ResponseEntity.badRequest().body(createContentResponseUtil.basic(false, "Subject must be at most 200 characters"));
-            }
-            if(!List.of("beginner", "intermediate", "advanced").contains(request.getDifficulty().trim().toLowerCase())){
-                return ResponseEntity.badRequest().body(createContentResponseUtil.basic(false, "Difficulty must be beginner, intermediate or advanced"));
-            }
-            ResponseEntity<Map<String,Object>> analyzerResponse = coursePathService.generateAndPersistCoursePath(request.getSubject(), request.getDifficulty());
-            // The course is generated in the background; clients poll /generate/status/{requestId}
-            return ResponseEntity.status(HttpStatus.ACCEPTED)
-                    .body(createContentResponseUtil.withData(true, "Course path will be generated soon",
-                            "requestId", analyzerResponse.getBody().get("requestId")));
-        } catch (org.springframework.web.server.ResponseStatusException e){
-            return ResponseEntity.status(e.getStatusCode())
-                    .body(createContentResponseUtil.basic(false, e.getReason() == null ? "Request failed" : e.getReason()));
-        } catch (Exception e){
-            log.error("Error generating course path: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body(createContentResponseUtil.basic(false, "An error occurred while generating course path"));
-        }
-    }
-
-
-
-    @GetMapping("/generate/status/{requestId}")
-    public ResponseEntity<Map<String,Object>> getGenerationStatus(@PathVariable String requestId){
-        try {
-            ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
-            if (verificationResult != null) {
-                return verificationResult;
-            }
-
-            return ResponseEntity.ok(createContentResponseUtil.withData(true, "Fetched generation status", "job", coursePathService.getGenerationJob(requestId)));
-        } catch (org.springframework.web.server.ResponseStatusException e){
-            return ResponseEntity.status(e.getStatusCode())
-                    .body(createContentResponseUtil.basic(false, e.getReason() == null ? "Request failed" : e.getReason()));
-        } catch (Exception e){
-            log.error("Error fetching generation status: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body(createContentResponseUtil.basic(false, "An error occurred while fetching generation status"));
-        }
-    }
 
     @GetMapping("/mine")
     public ResponseEntity<Map<String,Object>> getMyCoursePaths(){

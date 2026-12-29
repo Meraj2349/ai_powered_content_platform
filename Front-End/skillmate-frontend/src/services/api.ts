@@ -167,6 +167,10 @@ export interface GenerationJob {
   status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
   completedTopics?: number;
   totalTopics?: number;
+  /** Topics no suitable video was found for. */
+  skippedTopics?: string[];
+  /** Set while the job waits for the next day's video searches. */
+  waitingUntil?: number | null;
   coursePathId?: string;
   error?: string;
 }
@@ -216,8 +220,12 @@ export const userAPI = {
 const COURSE = "/content/course-path";
 
 export const courseAPI = {
-  generate: (subject: string, difficulty: string) =>
-    api.post<{ requestId: string }>(`${COURSE}/generate`, { subject, difficulty }),
+  generate: (subject: string, difficulty: string, requestKey: string) =>
+    api.post<{ requestId: string }>(
+      `${COURSE}/generate`,
+      { subject, difficulty },
+      { headers: { "Idempotency-Key": requestKey } }
+    ),
   getGenerationStatus: (requestId: string) =>
     api.get<{ job: GenerationJob }>(`${COURSE}/generate/status/${requestId}`),
   getMine: () =>
