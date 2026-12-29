@@ -73,6 +73,7 @@ public class AdminService {
                 log.info("Deleted {} course paths created by user {}", userCoursePaths.size(), userId);
             }
 
+            courseDeletion.deletePrivateDataOf(userId);
             generationService.deleteForUser(userId);
             userVerificationRepository.deleteByUserEmail(user.getEmail());
 

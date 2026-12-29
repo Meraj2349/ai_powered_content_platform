@@ -3,6 +3,7 @@ package com.example.skillmateai.content.services;
 import com.example.skillmateai.content.entities.CoursePathEntity;
 import com.example.skillmateai.content.repositories.CoursePathRepository;
 import com.example.skillmateai.content.repositories.UserCourseProgressRepository;
+import com.example.skillmateai.content.utilities.TopicNames;
 import com.example.skillmateai.user.entities.UserEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -20,7 +21,7 @@ public class CourseAccess {
     private final UserCourseProgressRepository progress;
 
     /** What a user can do with a course. It can be edited until somebody else learns with it. */
-    public record Access(boolean owner, boolean editable) {}
+    public record Access(boolean owner, boolean editable, int maxTopics) {}
 
     /** A private course is reported as missing, so that nobody learns that it exists. */
     public CoursePathEntity findVisible(String courseId, UserEntity user) {
@@ -46,7 +47,12 @@ public class CourseAccess {
 
     public Access of(CoursePathEntity course, UserEntity user) {
         boolean owner = isOwner(course, user);
-        return new Access(owner, owner && !hasOtherLearners(course));
+        return new Access(owner, owner && !hasOtherLearners(course), maxTopics(course));
+    }
+
+    /** The limit of the course's level, or more if the course already is longer. */
+    static int maxTopics(CoursePathEntity course) {
+        return Math.max(TopicNames.maxFor(course.getTargetLevel()), course.getTopics() == null ? 0 : course.getTopics().size());
     }
 
     public boolean hasOtherLearners(CoursePathEntity course) {

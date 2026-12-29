@@ -105,10 +105,10 @@ class PrivateCourseTest extends ApiTest {
     @Test
     void tellsTheOwnerWhatTheyCanDo() throws Exception {
         course(true);
-        assertThat(as(token, get(COURSE + "/c1"), null, 200).get("access")).isEqualTo(json.readTree("{\"owner\": true, \"editable\": true}"));
+        assertThat(as(token, get(COURSE + "/c1"), null, 200).get("access")).isEqualTo(json.readTree("{\"owner\": true, \"editable\": true, \"maxTopics\": 15}"));
         as(stranger, post(COURSE + "/enroll"), Map.of("coursePathId", "c1"), 200);
-        assertThat(as(token, get(COURSE + "/c1"), null, 200).get("access")).isEqualTo(json.readTree("{\"owner\": true, \"editable\": false}"));
-        assertThat(as(stranger, get(COURSE + "/c1"), null, 200).get("access")).isEqualTo(json.readTree("{\"owner\": false, \"editable\": false}"));
+        assertThat(as(token, get(COURSE + "/c1"), null, 200).get("access")).isEqualTo(json.readTree("{\"owner\": true, \"editable\": false, \"maxTopics\": 15}"));
+        assertThat(as(stranger, get(COURSE + "/c1"), null, 200).get("access")).isEqualTo(json.readTree("{\"owner\": false, \"editable\": false, \"maxTopics\": 15}"));
     }
 
     @Test

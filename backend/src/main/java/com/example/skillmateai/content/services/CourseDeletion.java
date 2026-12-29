@@ -19,6 +19,7 @@ public class CourseDeletion {
     private final TopicRepository topics;
     private final UserCourseProgressRepository progress;
     private final UserRepository users;
+    private final SearchAllowance searches;
 
     public void delete(CoursePathEntity course) {
         if (course.getTopics() != null) {
@@ -30,8 +31,9 @@ public class CourseDeletion {
         log.info("Deleted course {}", course.getId());
     }
 
-    /** Nobody but their creator can use private courses. */
-    public void deletePrivateCoursesOf(String userId) {
+    /** Deletes what only the user could use. Public courses stay available to others. */
+    public void deletePrivateDataOf(String userId) {
+        searches.deleteFor(userId);
         courses.findByCreatorId(userId).stream().filter(course -> Boolean.FALSE.equals(course.getPublished())).forEach(this::delete);
     }
 }

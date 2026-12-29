@@ -30,6 +30,7 @@ public class CoursePathEntity {
     private String createdBy;
     private String originalAuthor; // set if this is a copy
     private Boolean published; // false: only its creator can see it; missing on generated and older courses, which are public
+    private int revision; // grows with every edit, so that an outdated page can't overwrite newer changes
     private List<String> topics; // references to topic IDs
     private List<ReviewEntity> reviews; // Course ratings and reviews
     private Double averageRating; // Calculated average rating

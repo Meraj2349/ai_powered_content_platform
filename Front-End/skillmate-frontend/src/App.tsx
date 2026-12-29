@@ -12,6 +12,7 @@ import { AdminPage } from "./pages/AdminPage";
 import { CoursePage } from "./pages/CoursePage";
 import { CoursesPage } from "./pages/CoursesPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { EditCoursePage } from "./pages/EditCoursePage";
 import { ExplorePage } from "./pages/ExplorePage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { GenerateCoursePage } from "./features/generation/GenerateCoursePage";
@@ -42,6 +43,7 @@ function App() {
           <Route path="/dashboard" element={verified(<DashboardPage />)} />
           <Route path="/courses" element={verified(<CoursesPage />)} />
           <Route path="/courses/:id" element={verified(<CoursePage />)} />
+          <Route path="/courses/:id/edit" element={verified(<EditCoursePage />)} />
           <Route path="/explore" element={verified(<ExplorePage />)} />
           <Route path="/generate" element={verified(<GenerateCoursePage />)} />
           <Route

@@ -22,6 +22,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -32,10 +34,11 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 public class VideoRepairs {
 
     private static final Duration CLAIM = Duration.ofMinutes(10);
+    private static final Duration SOON = Duration.ofDays(2);
     private static final Duration RETRY = Duration.ofDays(30);
     private static final String DAYS = "content_videoRepairDay";
     /** YouTube counts searches per day in this time zone. */
-    private static final ZoneId QUOTA_ZONE = ZoneId.of("America/Los_Angeles");
+    static final ZoneId QUOTA_ZONE = ZoneId.of("America/Los_Angeles");
 
     private final MongoTemplate mongo;
     private final TopicRepository topics;
@@ -59,6 +62,12 @@ public class VideoRepairs {
         if (isBroken(topic)) {
             mongo.upsert(byTopic(topic.getId()), new Update().setOnInsert("notBefore", clock.millis()), VideoRepair.class);
         }
+    }
+
+    /** Those of the topics that will get a video soon, unless none is found. */
+    Set<String> searching(List<String> topicIds) {
+        return mongo.find(query(where("_id").in(topicIds).and("notBefore").lte(in(SOON))), VideoRepair.class).stream()
+                .map(VideoRepair::topicId).collect(Collectors.toSet());
     }
 
     public boolean hasDue() {

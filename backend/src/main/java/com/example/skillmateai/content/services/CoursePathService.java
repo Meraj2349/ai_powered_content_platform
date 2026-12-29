@@ -1,5 +1,6 @@
 package com.example.skillmateai.content.services;
 
+import com.example.skillmateai.content.dtos.OutlineRequest;
 import com.example.skillmateai.content.entities.CoursePathEntity;
 import com.example.skillmateai.content.entities.TopicEntity;
 import com.example.skillmateai.content.entities.UserCourseProgressEntity;
@@ -37,6 +38,7 @@ public class CoursePathService {
     private final TopicRepository topicRepository;
     private final CourseAccess courseAccess;
     private final CourseCopies courseCopies;
+    private final CourseEditor courseEditor;
 
     public Map<String,Object> getMyCoursePaths(){
         try {
@@ -178,12 +180,6 @@ public class CoursePathService {
             
             CoursePathEntity coursePath = courseAccess.findVisible(coursePathId, user);
             
-            // Check if user already reviewed
-            if(coursePath.getReviews() != null && coursePath.getReviews().stream()
-                    .anyMatch(review -> review.getReviewerId().equals(user.getId()))){
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You have already reviewed this course path");
-            }
-            
             // Create review
             ReviewEntity review = ReviewEntity.builder()
                     .reviewerId(user.getId())
@@ -193,24 +189,14 @@ public class CoursePathService {
                     .reviewDate(System.currentTimeMillis())
                     .build();
             
-            // Add review to course path
-            if(coursePath.getReviews() == null){
-                coursePath.setReviews(new ArrayList<>());
+            if(coursePathRepository.addReview(coursePathId, user.getId(), review) == 0){
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You have already reviewed this course path");
             }
-            coursePath.getReviews().add(review);
-            
-            // Calculate new average rating
-            double avgRating = coursePath.getReviews().stream()
-                    .mapToInt(ReviewEntity::getRating)
-                    .average()
-                    .orElse(0.0);
-            coursePath.setAverageRating(avgRating);
-            
-            coursePathRepository.save(coursePath);
-            
+            coursePath = courseAccess.findVisible(coursePathId, user);
+
             Map<String,Object> response = new HashMap<>();
             response.put("review", review);
-            response.put("newAverageRating", avgRating);
+            response.put("newAverageRating", coursePath.getAverageRating());
             response.put("totalReviews", coursePath.getReviews().size());
             return response;
         } catch (ResponseStatusException e){
@@ -240,6 +226,10 @@ public class CoursePathService {
     /** What the user can do with the course. */
     public CourseAccess.Access getMyAccess(CoursePathEntity coursePath){
         return courseAccess.of(coursePath, getAuthenticatedUserUtil.getAuthenticatedUser());
+    }
+
+    public void edit(String coursePathId, OutlineRequest request){
+        courseEditor.edit(coursePathId, getAuthenticatedUserUtil.getAuthenticatedUser(), request);
     }
 
     /** Creates a private copy that belongs to the user, and returns its ID. */

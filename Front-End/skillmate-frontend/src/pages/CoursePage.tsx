@@ -17,7 +17,7 @@ const CourseView: React.FC<{ id: string }> = ({ id }) => {
   const skippedTopics: string[] = useLocation().state?.skippedTopics ?? [];
   const navigate = useNavigate();
   const [course, setCourse] = useState<Course | null>(null);
-  const [access, setAccess] = useState<CourseAccess>({ owner: false, editable: false });
+  const [access, setAccess] = useState<CourseAccess>({ owner: false, editable: false, maxTopics: 0 });
   const [copyKey] = useState(newRequestKey);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -249,7 +249,11 @@ const TopicView: React.FC<{
           allowFullScreen
         />
       ) : (
-        <p className="text-gray-500 mb-4">No video is available for this topic.</p>
+        <p className="text-gray-500 mb-4">
+          {topic.searching
+            ? "We're looking for a video. This can take a day or more."
+            : "No video is available for this topic."}
+        </p>
       )}
       {isMainVideo && topic.videoInfo?.title && (
         <p className="font-medium text-gray-900">{topic.videoInfo.title}</p>

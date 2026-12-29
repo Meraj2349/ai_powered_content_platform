@@ -3,6 +3,7 @@ package com.example.skillmateai.content.controllers;
 
 import com.example.skillmateai.content.dtos.EnrollCoursePathRequest;
 import com.example.skillmateai.content.dtos.AddReviewRequest;
+import com.example.skillmateai.content.dtos.OutlineRequest;
 import com.example.skillmateai.content.entities.CoursePathEntity;
 import com.example.skillmateai.content.services.CoursePathService;
 import com.example.skillmateai.content.services.TopicService;
@@ -136,6 +137,16 @@ public class CoursePathController {
             return verificationResult;
         }
         return ResponseEntity.ok(createContentResponseUtil.withData(true, "Course copied", "coursePathId", coursePathService.copy(coursePathId, requestKey)));
+    }
+
+    @PutMapping("/{coursePathId}/outline")
+    public ResponseEntity<Map<String,Object>> edit(@PathVariable String coursePathId, @RequestBody OutlineRequest request){
+        ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
+        if (verificationResult != null) {
+            return verificationResult;
+        }
+        coursePathService.edit(coursePathId, request);
+        return ResponseEntity.ok(createContentResponseUtil.basic(true, "Course saved"));
     }
 
     record PublishRequest(boolean published) {}

@@ -21,7 +21,7 @@ const loops: Topic = {
 
 const EditStub = () => <p>Editing {useParams().id}</p>;
 
-const publicAccess: CourseAccess = { owner: false, editable: false };
+const publicAccess: CourseAccess = { owner: false, editable: false, maxTopics: 15 };
 
 const open = async (topic: Topic, enrolled = true, course: Partial<Course> = {}, access = publicAccess) => {
   server.use(
@@ -137,7 +137,7 @@ it("lets the owner edit and publish a private course", async () => {
       return HttpResponse.json({});
     })
   );
-  await open(loops, true, { published: false, originalAuthor: "Grace" }, { owner: true, editable: true });
+  await open(loops, true, { published: false, originalAuthor: "Grace" }, { owner: true, editable: true, maxTopics: 15 });
   expect(screen.getByRole("link", { name: "Edit course" })).toHaveAttribute("href", "/courses/c1/edit");
   expect(screen.getByText(/Only you can see this course/)).toBeInTheDocument();
   expect(screen.getByText(/Based on a course by Grace/)).toBeInTheDocument();
@@ -148,8 +148,13 @@ it("lets the owner edit and publish a private course", async () => {
 });
 
 it("offers the owner a copy once others learn with the course", async () => {
-  await open(loops, true, {}, { owner: true, editable: false });
+  await open(loops, true, {}, { owner: true, editable: false, maxTopics: 15 });
   expect(screen.getByRole("button", { name: "Copy and edit" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Edit course" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Make private" })).toBeNull();
+});
+
+it("says so while a video is being looked for", async () => {
+  await open({ ...loops, videoId: null, videoIds: [], searching: true });
+  expect(screen.getByText(/looking for a video/i)).toBeInTheDocument();
 });

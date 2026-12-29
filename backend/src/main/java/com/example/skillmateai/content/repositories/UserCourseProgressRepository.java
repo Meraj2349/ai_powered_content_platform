@@ -1,5 +1,6 @@
 package com.example.skillmateai.content.repositories;
 
+import com.example.skillmateai.content.entities.ProgressEntry;
 import com.example.skillmateai.content.entities.UserCourseProgressEntity;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.data.mongodb.repository.Query;
@@ -30,4 +31,13 @@ public interface UserCourseProgressRepository extends MongoRepository<UserCourse
     @Query("{'_id': ?0, 'progress.topicId': ?1}")
     @Update("{'$set': {'progress.$.videoId': ?2}}")
     void chooseVideo(String id, String topicId, String videoId);
+
+    @Query("{'_id': ?0}")
+    @Update("{'$pull': {'progress': {'topicId': {$nin: ?1}}}}")
+    void removeTopicsNotIn(String id, List<String> topicIds);
+
+    /** Does nothing if the topic is there already. */
+    @Query("{'_id': ?0, 'progress.topicId': {$ne: ?1}}")
+    @Update("{'$push': {'progress': ?2}}")
+    void addTopic(String id, String topicId, ProgressEntry entry);
 }

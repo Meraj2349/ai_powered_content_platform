@@ -140,6 +140,8 @@ export interface Topic {
   videoId: string | null;
   /** The videos the learner can choose from. */
   videoIds: string[];
+  /** A video is being looked for, which can take a day or more. */
+  searching?: boolean;
 }
 
 export interface Review {
@@ -158,6 +160,7 @@ export interface Course {
   targetLevel?: string;
   createdAt: number;
   createdBy?: string;
+  revision?: number;
   /** Set if this is a copy of someone's course. */
   originalAuthor?: string | null;
   /** False if only its creator can see it. */
@@ -170,6 +173,15 @@ export interface Course {
 export interface CourseAccess {
   owner: boolean;
   editable: boolean;
+  maxTopics: number;
+}
+
+/** A course's title and complete list of topics. Topics without an ID are new. */
+export interface Outline {
+  title: string;
+  /** The course's revision the changes are based on. */
+  revision: number;
+  topics: { id?: string; name: string; videoUrl?: string }[];
 }
 
 export interface Progress {
@@ -283,6 +295,8 @@ export const courseAPI = {
     api.post<{ coursePathId: string }>(`${COURSE}/${id}/copy`, null, {
       headers: { "Idempotency-Key": requestKey },
     }),
+  saveOutline: (id: string, outline: Outline) =>
+    api.put(`${COURSE}/${id}/outline`, outline),
   setPublished: (id: string, published: boolean) =>
     api.put(`${COURSE}/${id}/published`, { published }),
   enroll: (coursePathId: string) =>

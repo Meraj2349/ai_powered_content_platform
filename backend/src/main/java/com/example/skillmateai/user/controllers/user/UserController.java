@@ -88,7 +88,7 @@ public class UserController {
             UserEntity authenticatedUser = getAuthenticatedUserUtil.getAuthenticatedUser();
 
             // Public courses the user created stay available to the people enrolled in them
-            courseDeletion.deletePrivateCoursesOf(authenticatedUser.getId());
+            courseDeletion.deletePrivateDataOf(authenticatedUser.getId());
             userCourseProgressRepository.deleteAll(userCourseProgressRepository.findByUserId(authenticatedUser.getId()));
             generationService.deleteForUser(authenticatedUser.getId());
             userVerificationRepository.deleteByUserEmail(authenticatedUser.getEmail());

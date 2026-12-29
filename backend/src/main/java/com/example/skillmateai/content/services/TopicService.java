@@ -31,6 +31,8 @@ public class TopicService {
     private final GetAuthenticatedUserUtil getAuthenticatedUserUtil;
     private final Videos videos;
     private final CourseAccess courseAccess;
+    private final VideoRepairs repairs;
+    private final CourseProgress courseProgress;
 
     public TopicEntity getTopicById(String topicId){
         try {
@@ -57,7 +59,9 @@ public class TopicService {
         userCourseProgressRepository.findByUserIdAndCoursePathId(user.getId(), course.getId())
                 .ifPresent(progress -> progress.getProgress().forEach(entry -> chosen.put(entry.getTopicId(), entry.getVideoId())));
         Set<String> gone = videos.unavailable(topics.stream().flatMap(topic -> topic.getAllVideoIds().stream()).toList());
-        return topics.stream().map(topic -> TopicView.of(topic, working(topic, gone), chosen.get(topic.getId()))).toList();
+        Set<String> searching = repairs.searching(topics.stream().map(TopicEntity::getId).toList());
+        return topics.stream().map(topic -> TopicView.of(topic, working(topic, gone), chosen.get(topic.getId()),
+                searching.contains(topic.getId()))).toList();
     }
 
     private static List<String> working(TopicEntity topic, Set<String> gone){
@@ -80,18 +84,16 @@ public class TopicService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This topic was changed meanwhile. Please reload the page.");
         }
 
-        List<ProgressEntry> entries = findOwnProgress(progressId).getProgress();
-        long coveredCount = entries.stream().filter(ProgressEntry::isCovered).count();
-        int newReadiness = (int) (coveredCount * 100 / entries.size());
-        userCourseProgressRepository.updateReadiness(progressId, newReadiness);
+        UserCourseProgressEntity progress = courseProgress.updateReadiness(progressId);
+        List<ProgressEntry> entries = progress.getProgress();
 
         Map<String,Object> response = new HashMap<>();
         response.put("topicId", topicId);
         response.put("progressId", progressId);
         response.put("action", covered ? "unmarked" : "marked as covered");
         response.put("isCovered", !covered);
-        response.put("newReadiness", newReadiness);
-        response.put("coveredTopics", coveredCount);
+        response.put("newReadiness", progress.getReadiness());
+        response.put("coveredTopics", entries.stream().filter(ProgressEntry::isCovered).count());
         response.put("totalTopics", entries.size());
         return response;
     }

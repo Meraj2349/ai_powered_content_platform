@@ -14,8 +14,10 @@ const iconButton =
 export const TopicEditor: React.FC<{
   topics: TopicDraft[];
   max: number;
+  /** Whether a link to a video can be given for new topics. */
+  withLinks?: boolean;
   onChange: (topics: TopicDraft[]) => void;
-}> = ({ topics, max, onChange }) => {
+}> = ({ topics, max, withLinks, onChange }) => {
   const focusOn = useRef<string | null>(null);
 
   const change = (key: string, fields: Partial<TopicDraft>) =>
@@ -40,7 +42,7 @@ export const TopicEditor: React.FC<{
         {topics.map((topic, index) => {
           const label = topic.name.trim() || `topic ${index + 1}`;
           return (
-            <li key={topic.key} className="flex items-center gap-1">
+            <li key={topic.key} className="flex flex-wrap items-center gap-1">
               <span className="w-7 text-right text-sm text-gray-500" aria-hidden="true">
                 {index + 1}.
               </span>
@@ -91,6 +93,17 @@ export const TopicEditor: React.FC<{
               >
                 <TrashIcon className="h-4 w-4" />
               </button>
+              {withLinks && !topic.id && (
+                <input
+                  aria-label={`YouTube link for topic ${index + 1} (optional)`}
+                  placeholder="YouTube link (optional; otherwise we'll look for a video)"
+                  value={topic.videoUrl ?? ""}
+                  maxLength={500}
+                  onChange={(e) => change(topic.key, { videoUrl: e.target.value })}
+                  onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+                  className="basis-full ml-8 px-3 py-2 border border-gray-300 rounded-md text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              )}
             </li>
           );
         })}
