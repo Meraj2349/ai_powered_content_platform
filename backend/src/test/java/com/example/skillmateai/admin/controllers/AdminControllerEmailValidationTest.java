@@ -3,37 +3,47 @@ package com.example.skillmateai.admin.controllers;
 import com.example.skillmateai.admin.services.AdminService;
 import com.example.skillmateai.admin.utilities.CreateAdminResponseUtil;
 import com.example.skillmateai.admin.dtos.SearchUserRequest;
+import com.example.skillmateai.user.services.UserDetailsServiceImpl;
+import com.example.skillmateai.user.utilities.CreateResponseUtil;
+import com.example.skillmateai.user.utilities.JwtUtil;
 import com.example.skillmateai.user.utilities.MatchTextPatternUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+// Exercises the controller only; access rules are covered by ApiIntegrationTest
 @WebMvcTest(AdminController.class)
+@AutoConfigureMockMvc(addFilters = false)
 public class AdminControllerEmailValidationTest {
 
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private AdminService adminService;
 
-    @MockBean
+    @MockitoBean
     private CreateAdminResponseUtil createAdminResponseUtil;
 
-    @MockBean
+    @MockitoBean
     private MatchTextPatternUtil matchTextPatternUtil;
 
-    @Autowired
-    private ObjectMapper objectMapper;
+    @MockitoBean
+    private CreateResponseUtil createResponseUtil;
+
+    @MockitoBean
+    private JwtUtil jwtUtil;
+
+    @MockitoBean
+    private UserDetailsServiceImpl userDetailsService;
 
     @Test
     public void testSearchUserByEmail_ValidEmail() throws Exception {
@@ -47,9 +57,7 @@ public class AdminControllerEmailValidationTest {
             .thenReturn(java.util.Map.of("success", true, "message", "No user found with the provided email"));
 
         // Act & Assert
-        mockMvc.perform(post("/api/v1/admin/users/search")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request)))
+        mockMvc.perform(get("/api/v1/admin/users/search").param("email", request.getEmail()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
     }
@@ -65,9 +73,7 @@ public class AdminControllerEmailValidationTest {
             .thenReturn(java.util.Map.of("success", false, "message", "Invalid email format"));
 
         // Act & Assert
-        mockMvc.perform(post("/api/v1/admin/users/search")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request)))
+        mockMvc.perform(get("/api/v1/admin/users/search").param("email", request.getEmail()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value("Invalid email format"));
@@ -83,9 +89,7 @@ public class AdminControllerEmailValidationTest {
             .thenReturn(java.util.Map.of("success", false, "message", "Email is required"));
 
         // Act & Assert
-        mockMvc.perform(post("/api/v1/admin/users/search")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request)))
+        mockMvc.perform(get("/api/v1/admin/users/search").param("email", request.getEmail()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value("Email is required"));

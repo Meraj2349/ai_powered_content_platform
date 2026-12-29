@@ -1,39 +1,7 @@
-# Core Web Framework
-fastapi==0.115.0
+fastapi==0.170.1
 uvicorn[standard]==0.30.6
-
-# API and HTTP
-requests==2.32.3
-
-# Data Models and Validation
-pydantic==2.9.2
-
-# Environment Variables
+httpx==0.28.1
 python-dotenv==1.0.1
-
-# Google AI (Gemini)
-google-generativeai==0.7.2
-
-# YouTube Data Extraction (yt-dlp only, no YouTube API)
-yt-dlp==2024.8.6
-
-# Web Scraping (backup)
-beautifulsoup4==4.12.2
-
-# Database
-pymongo==4.8.0
-
-# Standard Library Dependencies (included with Python)
-# json - built-in
-# os - built-in  
-# sys - built-in
-# time - built-in
-# uuid - built-in
-# typing - built-in
-# re - built-in (used for regex operations)
-
-# Development Dependencies (optional)
-# pytest==7.4.3
-# pytest-asyncio==0.21.1
-# black==23.11.0
-# flake8==6.1.0
+google-genai==3.12.0
+# Time zones for the daily quota reset; slim images have none
+tzdata==2026.1

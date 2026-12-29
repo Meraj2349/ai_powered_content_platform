@@ -6,6 +6,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +31,14 @@ public class JwtUtil {
     private String refreshTokenSecretKey;
 
 
+
+    @PostConstruct
+    void validateKeys() {
+        // HS256 needs 256 bits; fail at startup instead of on the first login
+        if (jwtSecretKey.getBytes().length < 32 || refreshTokenSecretKey.getBytes().length < 32) {
+            throw new IllegalStateException("JWT_KEY and REFRESH_TOKEN_KEY must each be at least 32 bytes long");
+        }
+    }
 
     private SecretKey getSigningKey(boolean isRefresh) {
         return isRefresh ? Keys.hmacShaKeyFor(refreshTokenSecretKey.getBytes()) : Keys.hmacShaKeyFor(jwtSecretKey.getBytes());

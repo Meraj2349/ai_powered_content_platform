@@ -45,6 +45,10 @@ public class UserService {
 
             if(infoType.equals("email")){
                 user = userRepository.findByEmail(userinfo);
+                if(user.isEmpty()){
+                    // New accounts are stored in lower case; the exact match above covers older ones
+                    user = userRepository.findByEmail(userinfo.trim().toLowerCase());
+                }
             }else if(infoType.equals("id")){
                 user = userRepository.findById(userinfo);
             }else{
@@ -72,6 +76,7 @@ public class UserService {
         try{
             log.info("Creating new user with email: {}", userEntity.getEmail());
 
+            userEntity.setEmail(userEntity.getEmail().trim().toLowerCase());
             userEntity.setId(GenerateAndValidateStringUtil.generateUniqueString());
             userEntity.setAccountEnabled(true);
             userEntity.setVerified(isVerified);
@@ -124,7 +129,7 @@ public class UserService {
 
             if(!passwordEncoder.matches(oldPassword, authenticatedUser.getPassword())){
                 log.warn("Password reset failed - old password mismatch for user: {}", authenticatedUser.getEmail());
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                         .body(createResponseUtil.createResponseBody(false, "Previous password did not match"));
 
             }else if(newPassword.length() < 8 || newPassword.length() > 50){
@@ -137,8 +142,7 @@ public class UserService {
                 return ResponseEntity.badRequest()
                         .body(createResponseUtil.createResponseBody(false, "New password cannot be same as your previous password"));
             }else{
-                authenticatedUser.setPassword(passwordEncoder.encode(newPassword));
-                userRepository.save(authenticatedUser);
+                userRepository.updatePassword(authenticatedUser.getId(), passwordEncoder.encode(newPassword));
                 log.info("Password successfully reset for user: {}", authenticatedUser.getEmail());
                 return ResponseEntity.ok().body(createResponseUtil.createResponseBody(true, "Password successfully changed"));
             }
@@ -161,11 +165,9 @@ public class UserService {
                         .body(createResponseUtil.createResponseBody(false, "Name cannot be empty"));
             }else{
                 String oldFirstName = authenticatedUser.getFirstName();
-                String oldLastName = authenticatedUser.getLastName();
 
-                authenticatedUser.setFirstName(newFirstName.trim());
-                authenticatedUser.setLastName(newLastName.trim());
-                userRepository.save(authenticatedUser);
+                userRepository.updateName(authenticatedUser.getId(), newFirstName.trim(),
+                        newLastName != null ? newLastName.trim() : "");
                 log.info("Name successfully updated for user: {} from '{}' to '{}'", 
                     authenticatedUser.getEmail(), oldFirstName, newFirstName.trim());
                 return ResponseEntity.ok().body(createResponseUtil.createResponseBody(true, "Name successfully updated"));

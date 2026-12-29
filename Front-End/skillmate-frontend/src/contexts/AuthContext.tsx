@@ -1,99 +1,53 @@
 import type { ReactNode } from "react";
-import React, { createContext, useContext, useEffect, useState } from "react";
-import { userAPI } from "../services/api";
+import React, { useCallback, useEffect, useState } from "react";
+import type { AuthResponse, User } from "../services/api";
+import { storage, userAPI } from "../services/api";
+import { AuthContext } from "./useAuth";
 
-interface User {
-  email: string;
-  firstName: string;
-  lastName?: string;
-  role?: string;
-  verified?: boolean;
-}
-
-interface AuthContextType {
-  user: User | null;
-  token: string | null;
-  login: (token: string, user: User) => void;
-  logout: () => void;
-  loading: boolean;
-  refreshUser: () => Promise<void>;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider");
+const readStoredUser = (): User | null => {
+  try {
+    const stored = storage.token && localStorage.getItem("user");
+    return stored ? JSON.parse(stored) : null;
+  } catch {
+    return null;
   }
-  return context;
 };
 
-interface AuthProviderProps {
-  children: ReactNode;
-}
+export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<User | null>(readStoredUser);
+  const [loading, setLoading] = useState(() => storage.token !== null);
 
-export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const login = (newToken: string, newUser: User) => {
-    setToken(newToken);
+  const saveUser = useCallback((newUser: User) => {
     setUser(newUser);
-    localStorage.setItem("token", newToken);
     localStorage.setItem("user", JSON.stringify(newUser));
+  }, []);
+
+  const login = (session: AuthResponse) => {
+    storage.setSession(session.jwt, session.refreshToken);
+    saveUser(session.userInfo);
   };
 
   const logout = () => {
-    setToken(null);
+    storage.clear();
     setUser(null);
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
   };
 
-  const refreshUser = async () => {
-    try {
-      const response = await userAPI.getInfo();
-      if (response.data.success && response.data.userInfo) {
-        setUser(response.data.userInfo);
-        localStorage.setItem("user", JSON.stringify(response.data.userInfo));
-      }
-    } catch (error) {
-      console.error("Failed to refresh user info:", error);
-    }
-  };
+  const refreshUser = useCallback(async () => {
+    const response = await userAPI.getInfo();
+    saveUser(response.data.userInfo);
+  }, [saveUser]);
 
   useEffect(() => {
-    const initAuth = async () => {
-      const storedToken = localStorage.getItem("token");
-      const storedUser = localStorage.getItem("user");
+    if (!storage.token) return;
+    // An invalid session is ended by the API client; other failures keep the stored user
+    refreshUser()
+      .catch((error) => console.error("Failed to refresh user info:", error))
+      .finally(() => setLoading(false));
+  }, [refreshUser]);
 
-      if (storedToken && storedUser) {
-        try {
-          setToken(storedToken);
-          setUser(JSON.parse(storedUser));
-          // Verify token is still valid
-          await refreshUser();
-        } catch (error) {
-          console.error("Token validation failed:", error);
-          logout();
-        }
-      }
-      setLoading(false);
-    };
-
-    initAuth();
-  }, []);
-
-  const value = {
-    user,
-    token,
-    login,
-    logout,
-    loading,
-    refreshUser,
-  };
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser }}>
+      {children}
+    </AuthContext.Provider>
+  );
 };

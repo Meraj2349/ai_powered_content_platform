@@ -1,5 +1,5 @@
 server:
-  port: ${SERVER_PORT}
+  port: ${SERVER_PORT:${PORT:8080}}
 
 spring:
   data:
@@ -25,8 +25,11 @@ spring:
 app:
   jwtKey: ${JWT_KEY}
   refreshTokenKey: ${REFRESH_TOKEN_KEY}
+  rate-limit:
+    trusted-proxies: ${TRUSTED_PROXY_COUNT:1} # Heroku's router
   cors:
     allowed-origin-1: ${CORS_ALLOWED_ORIGIN_1}
 
 aiAnalyzer:
   baseUrl: "${AI_ANALYZER_BASE_URL}"
+  apiKey: "${ANALYZER_API_KEY}"

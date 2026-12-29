@@ -57,8 +57,15 @@ public class SpringSecurityConfig {
                         .requestMatchers("/api/v1/auth/forget-password/**").permitAll()
                         .requestMatchers("/api/v1/auth/refresh").permitAll()
                         .requestMatchers("/api/v1/auth/token-verification").permitAll()
-                        .anyRequest().authenticated()
+                        .requestMatchers("/api/**").authenticated()
+                        // Everything else is the bundled React app, which handles its own auth redirects
+                        .anyRequest().permitAll()
                 )
+                .exceptionHandling(e -> e.authenticationEntryPoint((request, response, ex) -> {
+                    response.setStatus(401);
+                    response.setContentType("application/json");
+                    response.getWriter().write("{\"success\": false, \"message\": \"Authentication required\"}");
+                }))
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
@@ -92,16 +99,10 @@ public class SpringSecurityConfig {
         boolean isProduction = activeProfiles.length > 0 && Arrays.asList(activeProfiles).contains("prod");
 
         if (isProduction) {
-            //temporary for development phase
-            config.setAllowedOriginPatterns(Arrays.asList("*"));
-            System.out.println("CORS configured for DEVELOPMENT: All origins allowed");
-//            config.setAllowedOriginPatterns(Arrays.asList(
-//                    corsProductionAllowedOrigin1
-//            ));
-//            System.out.println("CORS configured for PRODUCTION: Selected origins allowed");
+            config.setAllowedOriginPatterns(Arrays.stream(corsProductionAllowedOrigin1.split(","))
+                    .map(String::trim).toList());
         } else {
             config.setAllowedOriginPatterns(Arrays.asList("*"));
-            System.out.println("CORS configured for DEVELOPMENT: All origins allowed");
         }
         
         source.registerCorsConfiguration("/**", config);

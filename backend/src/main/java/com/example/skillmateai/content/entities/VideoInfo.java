@@ -15,4 +15,9 @@ public class VideoInfo {
     private String title;
     private Integer startTime;
     private Integer endTime;
+
+    /** The whole video. No title or length: YouTube limits how long its data may be stored. */
+    public static VideoInfo of(String videoId) {
+        return builder().youtubeUrl("https://www.youtube.com/watch?v=" + videoId).build();
+    }
 }

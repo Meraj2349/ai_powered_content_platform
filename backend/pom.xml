@@ -5,7 +5,7 @@
 <parent>
 	<groupId>org.springframework.boot</groupId>
 	<artifactId>spring-boot-starter-parent</artifactId>
-	<version>3.5.0</version>
+	<version>3.5.16</version>
 	<relativePath/> <!-- lookup parent from repository -->
 </parent>
 <groupId>com.example.skillmateai</groupId>
@@ -64,6 +64,12 @@
 		<scope>test</scope>
 	</dependency>
 	<dependency>
+		<groupId>com.tngtech.archunit</groupId>
+		<artifactId>archunit-junit5</artifactId>
+		<version>1.5.1</version>
+		<scope>test</scope>
+	</dependency>
+	<dependency>
 		<groupId>io.jsonwebtoken</groupId>
 		<artifactId>jjwt-api</artifactId>
 		<version>0.12.6</version>
@@ -93,18 +99,6 @@
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-oauth2-client</artifactId>
 	</dependency>
-	<dependency>
-		<groupId>org.projectlombok</groupId>
-		<artifactId>lombok</artifactId>
-		<version>1.18.38</version>
-		<scope>provided</scope>
-	</dependency>
-	<dependency>
-		<groupId>org.projectlombok</groupId>
-		<artifactId>lombok</artifactId>
-		<version>1.18.38</version>
-		<scope>provided</scope>
-	</dependency>
 
 	<dependency>
 		<groupId>javax.annotation</groupId>
@@ -115,69 +109,6 @@
 
 	<build>
 		<plugins>
-
-			<!-- Frontend build plugin -->
-			<plugin>
-				<groupId>org.codehaus.mojo</groupId>
-				<artifactId>exec-maven-plugin</artifactId>
-				<version>3.1.0</version>
-				<executions>
-					<execution>
-						<id>frontend-install</id>
-						<goals>
-							<goal>exec</goal>
-						</goals>
-						<phase>generate-resources</phase>
-						<configuration>
-							<executable>npm</executable>
-							<arguments>
-								<argument>install</argument>
-							</arguments>
-							<workingDirectory>${basedir}/../Front-End/skillmate-frontend</workingDirectory>
-						</configuration>
-					</execution>
-					<execution>
-						<id>frontend-build</id>
-						<goals>
-							<goal>exec</goal>
-						</goals>
-						<phase>generate-resources</phase>
-						<configuration>
-							<executable>npm</executable>
-							<arguments>
-								<argument>run</argument>
-								<argument>build</argument>
-							</arguments>
-							<workingDirectory>${basedir}/../Front-End/skillmate-frontend</workingDirectory>
-						</configuration>
-					</execution>
-				</executions>
-			</plugin>
-
-			<!-- Copy frontend build to static resources -->
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-resources-plugin</artifactId>
-				<version>3.3.0</version>
-				<executions>
-					<execution>
-						<id>copy-frontend-build</id>
-						<phase>process-resources</phase>
-						<goals>
-							<goal>copy-resources</goal>
-						</goals>
-						<configuration>
-							<outputDirectory>${basedir}/src/main/resources/static</outputDirectory>
-							<resources>
-								<resource>
-									<directory>${basedir}/../Front-End/skillmate-frontend/dist</directory>
-									<filtering>false</filtering>
-								</resource>
-							</resources>
-						</configuration>
-					</execution>
-				</executions>
-			</plugin>
 
 			<!-- 1) Prevent any Class-Path entries from being written to META-INF/MANIFEST.MF -->
 			<plugin>
@@ -228,6 +159,79 @@
 
 	</plugins>
 </build>
+
+	<!-- Bundles the React app into the jar: mvn package -Pfrontend -->
+	<profiles>
+		<profile>
+			<id>frontend</id>
+			<build>
+				<plugins>
+			<!-- Frontend build plugin -->
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>exec-maven-plugin</artifactId>
+				<version>3.1.0</version>
+				<executions>
+					<execution>
+						<id>frontend-install</id>
+						<goals>
+							<goal>exec</goal>
+						</goals>
+						<phase>generate-resources</phase>
+						<configuration>
+							<executable>npm</executable>
+							<arguments>
+								<argument>ci</argument>
+							</arguments>
+							<workingDirectory>${basedir}/../Front-End/skillmate-frontend</workingDirectory>
+						</configuration>
+					</execution>
+					<execution>
+						<id>frontend-build</id>
+						<goals>
+							<goal>exec</goal>
+						</goals>
+						<phase>generate-resources</phase>
+						<configuration>
+							<executable>npm</executable>
+							<arguments>
+								<argument>run</argument>
+								<argument>build</argument>
+							</arguments>
+							<workingDirectory>${basedir}/../Front-End/skillmate-frontend</workingDirectory>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+
+			<!-- Copy frontend build to static resources -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-resources-plugin</artifactId>
+				<version>3.3.0</version>
+				<executions>
+					<execution>
+						<id>copy-frontend-build</id>
+						<phase>process-resources</phase>
+						<goals>
+							<goal>copy-resources</goal>
+						</goals>
+						<configuration>
+							<outputDirectory>${project.build.outputDirectory}/static</outputDirectory>
+							<resources>
+								<resource>
+									<directory>${basedir}/../Front-End/skillmate-frontend/dist</directory>
+									<filtering>false</filtering>
+								</resource>
+							</resources>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 
 </project>
 

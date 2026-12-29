@@ -72,6 +72,12 @@ public class CreateContentResponseUtil {
             summaryMap.put("title", coursePath.getTitle());
             summaryMap.put("description", coursePath.getDescription());
             summaryMap.put("topicCount", coursePath.getTopics() != null ? coursePath.getTopics().size() : 0);
+            summaryMap.put("targetLevel", coursePath.getTargetLevel());
+            summaryMap.put("createdAt", coursePath.getCreatedAt());
+            summaryMap.put("createdBy", coursePath.getCreatedBy());
+            summaryMap.put("published", !Boolean.FALSE.equals(coursePath.getPublished()));
+            summaryMap.put("averageRating", coursePath.getAverageRating());
+            summaryMap.put("reviewCount", coursePath.getReviews() != null ? coursePath.getReviews().size() : 0);
             return summaryMap;
 
         } catch (Exception e) {
@@ -99,12 +105,7 @@ public class CreateContentResponseUtil {
 
     public Map<String,Object> createCoursePathSearchResultMap(CoursePathEntity coursePath) {
         try {
-            Map<String, Object> searchResultMap = new HashMap<>();
-            searchResultMap.put("id", coursePath.getId());
-            searchResultMap.put("title", coursePath.getTitle());
-            searchResultMap.put("topicCount", coursePath.getTopics() != null ? coursePath.getTopics().size() : 0);
-            searchResultMap.put("createdAt", coursePath.getCreatedAt());
-            return searchResultMap;
+            return createCoursePathSummaryMap(coursePath);
 
         } catch (Exception e) {
             log.error("Error creating course path search result map: {}", e.getMessage());

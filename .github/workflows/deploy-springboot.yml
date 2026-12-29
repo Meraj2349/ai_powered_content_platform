@@ -1,32 +1,47 @@
+name: Deploy Spring Boot to Heroku
+
+# Started by hand from the Actions tab
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   deploy-spring:
+    needs: checks
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ./backend   # <-- here
+        working-directory: ./backend
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v3
+      - uses: actions/setup-node@v4
         with:
-          distribution: 'temurin'
-          java-version: '21'
+          node-version: 22
 
-      - name: Make mvnw executable
-        run: chmod +x mvnw
-
-      - name: Build Spring Boot
-        run: ./mvnw clean install -DskipTests
+      # Heroku only receives ./backend, so the built React app has to be added to it
+      - name: Build frontend
+        run: |
+          npm --prefix ../Front-End/skillmate-frontend ci --ignore-scripts
+          npm --prefix ../Front-End/skillmate-frontend run build
+          mkdir -p src/main/resources/static
+          cp -r ../Front-End/skillmate-frontend/dist/. src/main/resources/static/
 
       - name: Deploy to Heroku
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
         run: |
           git init
-          git remote add heroku https://git.heroku.com/skillmate-ai-api.git
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git remote add heroku "https://heroku:${HEROKU_API_KEY}@git.heroku.com/skillmate-ai-api.git"
           git add .
+          git add -f src/main/resources/static
           git commit -m "Deploy Spring Boot to Heroku"
           git push -f heroku HEAD:main

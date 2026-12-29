@@ -1,7 +1,7 @@
 package com.example.skillmateai.content.services;
 
 import com.example.skillmateai.content.entities.UserCourseProgressEntity;
-import com.example.skillmateai.content.repositories.TopicRepository;
+import com.example.skillmateai.content.repositories.CoursePathRepository;
 import com.example.skillmateai.content.repositories.UserCourseProgressRepository;
 import com.example.skillmateai.user.entities.UserEntity;
 import com.example.skillmateai.user.utilities.GetAuthenticatedUserUtil;
@@ -16,7 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Slf4j
 public class ProgressService {
 
-    private final TopicRepository topicRepository;
+    private final CoursePathRepository coursePathRepository;
+    private final CourseProgress courseProgress;
     private final UserCourseProgressRepository userCourseProgressRepository;
     private final GetAuthenticatedUserUtil getAuthenticatedUserUtil;
 
@@ -27,8 +28,10 @@ public class ProgressService {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not authenticated");
             }
 
-            return userCourseProgressRepository.findByUserIdAndCoursePathId(user.getId(), coursePathId)
+            UserCourseProgressEntity progress = userCourseProgressRepository.findByUserIdAndCoursePathId(user.getId(), coursePathId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No progress found for this course path"));
+            // Differs only if an edit of the course was interrupted
+            return coursePathRepository.findById(coursePathId).map(course -> courseProgress.align(progress, course)).orElse(progress);
         } catch (ResponseStatusException e){
             throw e;
         } catch (Exception e){

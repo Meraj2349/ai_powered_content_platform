@@ -35,7 +35,6 @@ public class EmailVerificationController {
     public ResponseEntity<Object> sendEmailVerificationCode() {
         try{
             UserEntity authenticatedUser = getAuthenticatedUserUtil.getAuthenticatedUser();
-            System.out.println("Mail sent to: " + authenticatedUser.getEmail());
 
             if(authenticatedUser.isVerified()){
 

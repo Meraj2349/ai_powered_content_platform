@@ -56,7 +56,7 @@ public class AuthenticationController {
             }else if(!matchTextPatternUtil.isValidEmail(userEntity.getEmail())){
 
                 return ResponseEntity.badRequest()
-                        .body(createResponseUtil.createResponseBody(false, "This email address is not valid. You must use a JUST edu email"));
+                        .body(createResponseUtil.createResponseBody(false, "This email address is not valid."));
 
             }else if(userEntity.getPassword().length() < 8 || userEntity.getPassword().length() > 50){
 
@@ -107,8 +107,6 @@ public class AuthenticationController {
                         .body(createResponseUtil.createResponseBody(false, "Request body is required"));
             }
 
-            System.out.println("login attempt");
-
             if(loginRequest.getEmail() == null || loginRequest.getPassword() == null ||
                loginRequest.getEmail().isEmpty() || loginRequest.getPassword().isEmpty()){
                 return ResponseEntity.badRequest()
@@ -129,7 +127,7 @@ public class AuthenticationController {
                     }
 
                     authenticationManager.authenticate(
-                            new UsernamePasswordAuthenticationToken(loginRequest.getEmail(), loginRequest.getPassword())
+                            new UsernamePasswordAuthenticationToken(userLookup.getBody().getEmail(), loginRequest.getPassword())
                     );
 
                     ResponseEntity<Map<String,Object>> tokenResponse = jwtUtil.generateTokenAndUserInfoResponse(userLookup.getBody(), "Login successful");

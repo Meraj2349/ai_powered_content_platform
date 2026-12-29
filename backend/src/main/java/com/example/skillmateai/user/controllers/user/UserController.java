@@ -1,5 +1,8 @@
 package com.example.skillmateai.user.controllers.user;
 
+import com.example.skillmateai.content.repositories.UserCourseProgressRepository;
+import com.example.skillmateai.content.services.CourseDeletion;
+import com.example.skillmateai.generation.GenerationService;
 import com.example.skillmateai.user.dtos.ResetPasswordRequest;
 import com.example.skillmateai.user.dtos.UpdateNameRequest;
 import com.example.skillmateai.user.dtos.UpdateUserPreferencesRequest;
@@ -34,6 +37,15 @@ public class UserController {
     @Autowired
     private UserVerificationRepository userVerificationRepository;
     
+    @Autowired
+    private UserCourseProgressRepository userCourseProgressRepository;
+
+    @Autowired
+    private GenerationService generationService;
+
+    @Autowired
+    private CourseDeletion courseDeletion;
+
     @Autowired
     private UserService userService;
 
@@ -75,26 +87,17 @@ public class UserController {
         try {
             UserEntity authenticatedUser = getAuthenticatedUserUtil.getAuthenticatedUser();
 
-            String email =authenticatedUser.getEmail();
-
-//            userVerificationRepository.deleteByUserEmail(authenticatedUser.getEmail());
+            // Public courses the user created stay available to the people enrolled in them
+            courseDeletion.deletePrivateDataOf(authenticatedUser.getId());
+            userCourseProgressRepository.deleteAll(userCourseProgressRepository.findByUserId(authenticatedUser.getId()));
+            generationService.deleteForUser(authenticatedUser.getId());
+            userVerificationRepository.deleteByUserEmail(authenticatedUser.getEmail());
             userRepository.deleteById(authenticatedUser.getId());
-            UserEntity userByEmail = userRepository.findByEmail(email).orElse(null);
 
-//            UserVerificationEntity userVerificationEntity = userVerificationRepository.findByUserEmail(authenticatedUser.getEmail()).orElse(null);
-
-            if (userByEmail == null) {
-
-                return ResponseEntity.status(HttpStatus.OK)
-                        .body(createResponseUtil.createResponseBody(true, "User successfully deleted"));
-            } else {
-                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                        .body(createResponseUtil.createResponseBody(false, "User deletion has concluded partial or unsuccessful"));
-            }
+            return ResponseEntity.ok(createResponseUtil.createResponseBody(true, "User successfully deleted"));
 
         } catch (Exception e) {
             log.error(e.getMessage());
-            e.printStackTrace();
             return ResponseEntity.internalServerError()
                     .body(createResponseUtil.createResponseBody(false, "An error occurred while deleting user"));
         }

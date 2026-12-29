@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main, backend-and-ai]
+  pull_request:
+  workflow_call: # the deploy workflows run these checks first
+
+permissions:
+  contents: read
+
+jobs:
+  hidden-code:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Malware was once committed here, pushed out of view behind a long run of spaces
+      - name: Reject code hidden behind whitespace and auto-run editor tasks
+        run: |
+          if git grep -nIE '[[:space:]]{150,}[^[:space:]]' | cut -c1-120 | grep .; then exit 1; fi
+          if git grep -nI 'folderOpen' -- '*.json'; then exit 1; fi
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Front-End/skillmate-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:8
+        ports: ["27017:27017"]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: ./mvnw -B verify
+
+  ai-analyzer:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-analyzer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt
+      - run: pytest
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start the app with made-up courses
+        run: |
+          for name in JWT_KEY REFRESH_TOKEN_KEY ANALYZER_API_KEY; do echo "$name=$(openssl rand -hex 32)"; done > .env
+          docker compose -f docker-compose.yml -f e2e/compose.yml up -d --build
+      - working-directory: e2e
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+          curl --retry 60 --retry-delay 2 --retry-all-errors -sf http://localhost:8080/api/v1/public/health-check
+          npm test
+      - if: failure()
+        run: docker compose logs --tail 200

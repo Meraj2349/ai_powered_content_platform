@@ -1,16 +1,16 @@
 package com.example.skillmateai.content.controllers;
 
 
-import com.example.skillmateai.content.dtos.GenerateCoursePathRequest;
 import com.example.skillmateai.content.dtos.EnrollCoursePathRequest;
 import com.example.skillmateai.content.dtos.AddReviewRequest;
+import com.example.skillmateai.content.dtos.OutlineRequest;
 import com.example.skillmateai.content.entities.CoursePathEntity;
 import com.example.skillmateai.content.services.CoursePathService;
+import com.example.skillmateai.content.services.TopicService;
 import com.example.skillmateai.content.utilities.CreateContentResponseUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -28,68 +28,10 @@ public class CoursePathController {
     private CoursePathService coursePathService;
 
     @Autowired
+    private TopicService topicService;
+
+    @Autowired
     private CreateContentResponseUtil createContentResponseUtil;
-
-    // @PostMapping("/generate")
-    // public ResponseEntity<Map<String,Object>> generateCoursePath(@RequestBody GenerateCoursePathRequest request){
-    //     try {
-    //         // Check user verification
-    //         ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
-    //         if (verificationResult != null) {
-    //             return verificationResult;
-    //         }
-            
-    //         if(request == null){
-    //             return ResponseEntity.badRequest().body(createContentResponseUtil.basic(false, "Request body is required"));
-    //         }
-    //         if(request.getSubject() == null || request.getSubject().isBlank() || request.getDifficulty() == null || request.getDifficulty().isBlank()){
-    //             return ResponseEntity.badRequest().body(createContentResponseUtil.basic(false, "Subject and difficulty are required"));
-    //         }
-    //         Map<String,Object> data = coursePathService.generateAndPersistCoursePath(request.getSubject(), request.getDifficulty());
-    //         return ResponseEntity.ok(createContentResponseUtil.withData(true, "Course path generated", "data", data));
-    //     } catch (org.springframework.web.server.ResponseStatusException e){
-    //         return ResponseEntity.status(e.getStatusCode())
-    //                 .body(createContentResponseUtil.basic(false, e.getReason() == null ? "Request failed" : e.getReason()));
-    //     } catch (Exception e){
-    //         log.error("Error generating course path: {}", e.getMessage(), e);
-    //         return ResponseEntity.internalServerError().body(createContentResponseUtil.basic(false, "An error occurred while generating course path"));
-    //     }
-    // }
-
-    @PostMapping("/generate")
-    public ResponseEntity<Map<String,Object>> generateCoursePath(@RequestBody GenerateCoursePathRequest request){
-        try {
-            // Check user verification
-            ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
-            if (verificationResult != null) {
-                return verificationResult;
-            }
-            
-            if(request == null){
-                return ResponseEntity.badRequest().body(createContentResponseUtil.basic(false, "Request body is required"));
-            }
-            if(request.getSubject() == null || request.getSubject().isBlank() || request.getDifficulty() == null || request.getDifficulty().isBlank()){
-                return ResponseEntity.badRequest().body(createContentResponseUtil.basic(false, "Subject and difficulty are required"));
-            }
-            ResponseEntity<Map<String,Object>> analyzerResponse = coursePathService.generateAndPersistCoursePath(request.getSubject(), request.getDifficulty());
-            if(analyzerResponse.getStatusCode().equals(HttpStatus.ACCEPTED)){
-                // Return 202 with minimal body; do not include analyzer response data
-                return ResponseEntity.status(HttpStatus.ACCEPTED)
-                        .body(createContentResponseUtil.basic(true, "Course path will be generated soon"));
-            } else {
-                // For OK (200) from analyzer, per new policy we still do not return course data here
-                return ResponseEntity.ok(createContentResponseUtil.basic(true, "Course path generated"));
-            }
-        } catch (org.springframework.web.server.ResponseStatusException e){
-            return ResponseEntity.status(e.getStatusCode())
-                    .body(createContentResponseUtil.basic(false, e.getReason() == null ? "Request failed" : e.getReason()));
-        } catch (Exception e){
-            log.error("Error generating course path: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body(createContentResponseUtil.basic(false, "An error occurred while generating course path"));
-        }
-    }
-
-
 
     @GetMapping("/mine")
     public ResponseEntity<Map<String,Object>> getMyCoursePaths(){
@@ -112,6 +54,9 @@ public class CoursePathController {
             List<Map<String,Object>> createdSummaryList = createContentResponseUtil.createCoursePathSummaryList(createdCoursePaths);
             List<Map<String,Object>> enrolledSummaryList = createContentResponseUtil.createCoursePathSummaryList(enrolledCoursePaths);
             
+            Map<String, Integer> readiness = coursePathService.getMyReadiness();
+            enrolledSummaryList.forEach(summary -> summary.put("readiness", readiness.getOrDefault((String) summary.get("id"), 0)));
+
             // Build response with both lists
             Map<String,Object> responseData = new HashMap<>();
             responseData.put("createdCoursePaths", createdSummaryList);
@@ -150,39 +95,6 @@ public class CoursePathController {
         }
     }
 
-    // EXPERIMENTAL - DISABLED: Generate course path with duplicate check endpoint
-    // This endpoint is currently experimental and not recommended for production use
-    /*
-    @PostMapping("/generate/check-duplicate")
-    public ResponseEntity<Map<String,Object>> generateCoursePathWithDuplicateCheck(@RequestBody GenerateCoursePathRequest request){
-        try {
-            // Check user verification
-            ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
-            if (verificationResult != null) {
-                return verificationResult;
-            }
-            
-            if(request == null){
-                return ResponseEntity.badRequest().body(createContentResponseUtil.basic(false, "Request body is required"));
-            }
-            if(request.getSubject() == null || request.getSubject().isBlank() || request.getDifficulty() == null || request.getDifficulty().isBlank()){
-                return ResponseEntity.badRequest().body(createContentResponseUtil.basic(false, "Subject and difficulty are required"));
-            }
-            Map<String,Object> data = coursePathService.generateAndPersistCoursePathWithDuplicateCheck(request.getSubject(), request.getDifficulty());
-            return ResponseEntity.ok(createContentResponseUtil.withData(true, "Course path processed", "data", data));
-        } catch (org.springframework.web.server.ResponseStatusException e){
-            return ResponseEntity.status(e.getStatusCode())
-                    .body(createContentResponseUtil.basic(false, e.getReason() == null ? "Request failed" : e.getReason()));
-        } catch (Exception e){
-            log.error("Error generating course path with duplicate check: {}", e.getMessage(), e);
-            return ResponseEntity.internalServerError().body(createContentResponseUtil.basic(false, "An error occurred while generating course path"));
-        }
-    }
-    */
-
-    // EXPERIMENTAL - DISABLED: Search course paths endpoint
-    // This endpoint is currently experimental and not recommended for production use
-
     @GetMapping("/search")
     public ResponseEntity<Map<String,Object>> searchCoursePaths(@RequestParam String query){
         try {
@@ -204,6 +116,50 @@ public class CoursePathController {
         }
     }
 
+
+    /** Courses to offer before generating another one for the same subject and level. */
+    @GetMapping("/similar")
+    public ResponseEntity<Map<String,Object>> getExistingCoursePaths(@RequestParam String subject, @RequestParam String difficulty){
+        ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
+        if (verificationResult != null) {
+            return verificationResult;
+        }
+        List<Map<String,Object>> existing = createContentResponseUtil.createCoursePathSearchResultList(coursePathService.findExisting(subject, difficulty));
+        return ResponseEntity.ok(createContentResponseUtil.withData(true, "Existing courses fetched", "coursePaths", existing));
+    }
+
+    /** Creates a private copy the user can edit. Repeating it with the same key makes no second copy. */
+    @PostMapping("/{coursePathId}/copy")
+    public ResponseEntity<Map<String,Object>> copy(@PathVariable String coursePathId,
+                                                   @RequestHeader(value = "Idempotency-Key", required = false) String requestKey){
+        ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
+        if (verificationResult != null) {
+            return verificationResult;
+        }
+        return ResponseEntity.ok(createContentResponseUtil.withData(true, "Course copied", "coursePathId", coursePathService.copy(coursePathId, requestKey)));
+    }
+
+    @PutMapping("/{coursePathId}/outline")
+    public ResponseEntity<Map<String,Object>> edit(@PathVariable String coursePathId, @RequestBody OutlineRequest request){
+        ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
+        if (verificationResult != null) {
+            return verificationResult;
+        }
+        coursePathService.edit(coursePathId, request);
+        return ResponseEntity.ok(createContentResponseUtil.basic(true, "Course saved"));
+    }
+
+    record PublishRequest(boolean published) {}
+
+    @PutMapping("/{coursePathId}/published")
+    public ResponseEntity<Map<String,Object>> setPublished(@PathVariable String coursePathId, @RequestBody PublishRequest request){
+        ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
+        if (verificationResult != null) {
+            return verificationResult;
+        }
+        coursePathService.setPublished(coursePathId, request.published());
+        return ResponseEntity.ok(createContentResponseUtil.basic(true, request.published() ? "Course published" : "Course hidden"));
+    }
 
     @PostMapping("/review")
     public ResponseEntity<Map<String,Object>> addReview(@RequestBody AddReviewRequest request){
@@ -248,7 +204,8 @@ public class CoursePathController {
             }
             
             CoursePathEntity coursePath = coursePathService.getCoursePathById(coursePathId);
-            return ResponseEntity.ok(createContentResponseUtil.withData(true, "Course path fetched successfully", "coursePath", coursePath));
+            return ResponseEntity.ok(createContentResponseUtil.withMultipleData(true, "Course path fetched successfully", "coursePath", coursePath,
+                    "topics", topicService.forLearner(coursePath, coursePathService.getTopics(coursePath)), "access", coursePathService.getMyAccess(coursePath)));
         } catch (org.springframework.web.server.ResponseStatusException e){
             return ResponseEntity.status(e.getStatusCode())
                     .body(createContentResponseUtil.basic(false, e.getReason() == null ? "Request failed" : e.getReason()));

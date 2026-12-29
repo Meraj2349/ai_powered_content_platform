@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   Navigate,
   Route,
@@ -7,70 +8,55 @@ import {
 import "./App.css";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AuthProvider } from "./contexts/AuthContext";
+import { AdminPage } from "./pages/AdminPage";
+import { CoursePage } from "./pages/CoursePage";
+import { CoursesPage } from "./pages/CoursesPage";
 import { DashboardPage } from "./pages/DashboardPage";
-import { GenerateCoursePage } from "./pages/GenerateCoursePage";
+import { EditCoursePage } from "./pages/EditCoursePage";
+import { ExplorePage } from "./pages/ExplorePage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
+import { GenerateCoursePage } from "./features/generation/GenerateCoursePage";
 import { LoginPage } from "./pages/LoginPage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { SignupPage } from "./pages/SignupPage";
+import { VerifyEmailPage } from "./pages/VerifyEmailPage";
+
+const verified = (page: ReactNode) => <ProtectedRoute>{page}</ProtectedRoute>;
+const signedIn = (page: ReactNode) => (
+  <ProtectedRoute allowUnverified>{page}</ProtectedRoute>
+);
 
 function App() {
   return (
     <AuthProvider>
       <Router>
-        <div className="App">
-          <Routes>
-            {/* Public routes */}
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/signup" element={<SignupPage />} />
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
-            {/* Protected routes */}
-            <Route
-              path="/dashboard"
-              element={
-                <ProtectedRoute>
-                  <DashboardPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/generate"
-              element={
-                <ProtectedRoute>
-                  <GenerateCoursePage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/courses"
-              element={
-                <ProtectedRoute>
-                  <DashboardPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/profile"
-              element={
-                <ProtectedRoute>
-                  <DashboardPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/settings"
-              element={
-                <ProtectedRoute>
-                  <DashboardPage />
-                </ProtectedRoute>
-              }
-            />
+          <Route path="/verify-email" element={signedIn(<VerifyEmailPage />)} />
+          <Route path="/profile" element={signedIn(<ProfilePage />)} />
+          <Route path="/settings" element={signedIn(<SettingsPage />)} />
 
-            {/* Redirect root to dashboard */}
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={verified(<DashboardPage />)} />
+          <Route path="/courses" element={verified(<CoursesPage />)} />
+          <Route path="/courses/:id" element={verified(<CoursePage />)} />
+          <Route path="/courses/:id/edit" element={verified(<EditCoursePage />)} />
+          <Route path="/explore" element={verified(<ExplorePage />)} />
+          <Route path="/generate" element={verified(<GenerateCoursePage />)} />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute adminOnly>
+                <AdminPage />
+              </ProtectedRoute>
+            }
+          />
 
-            {/* Catch all route */}
-            <Route path="*" element={<Navigate to="/dashboard" replace />} />
-          </Routes>
-        </div>
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
       </Router>
     </AuthProvider>
   );

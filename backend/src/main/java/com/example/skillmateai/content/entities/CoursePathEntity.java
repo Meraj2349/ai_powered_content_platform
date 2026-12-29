@@ -15,17 +15,30 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 public class CoursePathEntity {
+
+    public static final String TITLE_SUFFIX = " Learning Path";
     
     @Id
     private String id;
 
     private String creatorId;
+    private String subject; // missing on older courses, whose title has it
     private String title;
     private String description;
     private String targetLevel;// e.g. Beginner, Intermediate, Advanced
     private long createdAt;
     private String createdBy;
+    private String originalAuthor; // set if this is a copy
+    private Boolean published; // false: only its creator can see it; missing on generated and older courses, which are public
+    private int revision; // grows with every edit, so that an outdated page can't overwrite newer changes
     private List<String> topics; // references to topic IDs
     private List<ReviewEntity> reviews; // Course ratings and reviews
     private Double averageRating; // Calculated average rating
+
+    public String subjectOrTitle() {
+        if (subject != null) {
+            return subject;
+        }
+        return title == null ? "" : title.replace(TITLE_SUFFIX, "");
+    }
 }
