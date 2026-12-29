@@ -1,6 +1,6 @@
 # SkillMate AI
 
-Tell it what you want to learn and your level. It plans the topics with Gemini, finds the best YouTube video for each one, and turns them into a course you can follow, track and review.
+Tell it what you want to learn and your level. It plans the topics with Gemini, lets you change them, finds the best YouTube video for each one, and turns them into a course you can follow, track, edit and review.
 
 | Part | Stack | Folder |
 | --- | --- | --- |
@@ -20,8 +20,10 @@ web app ──> API ──> MongoDB
 
 - **The API owns all data.** The worker has no database access. It asks the API for a job and sends results back over `/internal`, protected by a shared key. [contracts](contracts) has an example of every message, and tests on both sides read them.
 - **Generation survives restarts.** A worker claims a job for two minutes at a time and saves every finished topic. If it dies, the next attempt continues from there. A job fails after three attempts.
+- **Learners approve the topics first.** After planning, a job waits up to seven days for its learner, who can rename, reorder, add and remove topics. No video is searched before that. Each user can start 10 plans a day.
 - **Video searches are scarce.** YouTube allows about 100 a day and each topic takes one. When they run out, jobs wait until midnight Pacific time. Users can generate one course at a time and `MAX_COURSES_PER_DAY` a day. Existing courses for the same subject and level are offered first, and search results are reused for 29 days.
 - **Videos are looked after.** Each topic keeps up to five videos, and learners can switch between them for themselves. The worker checks all videos weekly. One that fails two checks a day apart is no longer shown, and the topic's next video takes over. A topic with none left gets a new search, at most `MAX_REPAIR_SEARCHES_PER_DAY` a day.
+- **Courses belong to someone.** Generated courses are public. Their creator can edit them until somebody else enrolls. Anyone can copy a course; the copy is private until its owner publishes it. Topics added without a link to a video share the searches for replacements, and each user can add `MAX_ADDED_TOPICS_PER_DAY` of them a day.
 - **Providers can be replaced.** Generation depends only on the interfaces in `ai-analyzer/src/generation/ports.py`. `GENERATION_PROVIDER=fake` swaps in made-up courses that need no keys.
 
 The web app polls `GET /api/v1/content/course-path/generate/status/{requestId}` for progress.
@@ -76,6 +78,8 @@ cd Front-End/skillmate-frontend && npm run lint && npm test && npm run build
 docker compose -f docker-compose.yml -f e2e/compose.yml up -d --build
 cd e2e && npm ci && npx playwright install chromium && npm test
 ```
+
+`ai-analyzer/evals/plan_quality.py` plans 20 courses with the real Gemini, to compare results before and after changing a prompt or model. It is run by hand.
 
 The backend tests use, and empty, a database named `skillmate_test`. One browser test takes over two minutes, because it kills the worker and waits for its claim to run out.
 

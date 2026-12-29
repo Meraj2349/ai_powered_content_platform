@@ -51,6 +51,8 @@ const expectFiveTopicCourse = async (page: Page, subject: string) => {
   }
 };
 
+const topicButtons = (page: Page) => page.getByRole("navigation", { name: "Topics" }).getByRole("button");
+
 const courseCount = async (page: Page) => {
   const token = await page.evaluate(() => localStorage.getItem("token"));
   const response = await page.request.get("/api/v1/content/course-path/mine", {
@@ -111,6 +113,53 @@ test("videos that disappear are replaced", async ({ page }) => {
     expect(current).not.toBe(original);
   }).toPass({ timeout: 60_000, intervals: [3000] });
   await expect(page.getByText("Chosen by the fake provider")).toBeVisible();
+});
+
+test("the learner decides about the topics before videos are searched", async ({ page }) => {
+  await signUp(page);
+  await requestCourse(page, "Botany");
+  await expect(page.getByRole("heading", { name: "Review the topics" })).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem("generationRequest")); // like on another device
+  await page.reload();
+  await page.getByRole("button", { name: "Remove Botany part 2" }).click();
+  await page.getByRole("button", { name: "Move Botany part 5 up" }).click();
+  await page.getByRole("button", { name: "Find videos" }).click();
+  await page.waitForURL("**/courses/course-*", { timeout: 60_000 });
+  await expect(topicButtons(page)).toHaveText([/Botany part 1/, /Botany part 3/, /Botany part 5/, /Botany part 4/]);
+});
+
+test("a copied course is private and can be changed without changing the original", async ({ page, browser }) => {
+  await signUp(page);
+  await generate(page, "Geology");
+  await expectFiveTopicCourse(page, "Geology");
+  const original = page.url();
+
+  const second = await (await browser.newContext()).newPage();
+  await signUp(second);
+  await second.goto(original);
+  await second.getByRole("button", { name: "Copy and edit" }).click();
+  await second.getByLabel("Title").fill("Rocks for me");
+  await second.getByRole("button", { name: "Remove Geology part 1" }).click();
+  await second.getByRole("button", { name: "Add a topic" }).click();
+  await second.getByRole("textbox", { name: "Topic 5", exact: true }).fill("Volcanoes");
+  await second.getByRole("button", { name: "Save changes" }).click();
+  await expect(second.getByRole("heading", { name: "Rocks for me" })).toBeVisible();
+  await expect(second.getByText(/Only you can see this course/)).toBeVisible();
+  await second.getByRole("button", { name: "Volcanoes" }).click();
+  await expect(second.getByText(/looking for a video/)).toBeVisible();
+  const copy = second.url();
+  expect(copy).not.toBe(original);
+
+  await expect(async () => {
+    await second.reload();
+    await second.getByRole("button", { name: "Volcanoes" }).click({ timeout: 2000 });
+    expect(await second.locator('iframe[title="Volcanoes"]').count()).toBe(1);
+  }).toPass({ timeout: 90_000, intervals: [3000] });
+
+  await page.reload();
+  await expectFiveTopicCourse(page, "Geology");
+  await page.goto(copy);
+  await expect(page.getByText("Course path not found")).toBeVisible();
 });
 
 test("a course survives the worker being killed", async ({ page }) => {

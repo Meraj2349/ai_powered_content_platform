@@ -263,8 +263,8 @@ const TopicView: React.FC<{
           <span className="font-medium">Why this video:</span> {topic.videoReason}
         </p>
       )}
-      <p className="text-gray-600 mt-1 mb-4">{topic.description}</p>
-      <div className="flex flex-wrap items-center gap-2">
+      {topic.description && <p className="text-gray-600 mt-1">{topic.description}</p>}
+      <div className="flex flex-wrap items-center gap-2 mt-4">
         {onToggle && (
           <button
             onClick={onToggle}
