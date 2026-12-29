@@ -1,6 +1,7 @@
 """The two decisions behind a course: which topics, and which video for each."""
 import json
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -34,10 +35,53 @@ Subject: {subject}
 Difficulty Level: {level.capitalize()}
 
 Topics:"""
-    topics = _parse_numbered_list(model.generate(prompt))[: MAX_TOPICS[level]]
+    topics = _without_duplicates(_parse_numbered_list(model.generate(prompt)))[: MAX_TOPICS[level]]
     if not topics:
         raise ProviderError("The model did not return any topics", temporary=True)
-    return topics
+    return _reviewed(topics, subject, level, model) if len(topics) > 1 else topics
+
+
+def _without_duplicates(topics: List[str]) -> List[str]:
+    """The first of any topics that differ only in case, spacing or punctuation."""
+    unique: Dict[str, str] = {}
+    for topic in topics:
+        unique.setdefault(_normalized(topic), topic)
+    return list(unique.values())
+
+
+def _normalized(topic: str) -> str:
+    # "#" matters in names like C#. Other scripts need their combining marks, so only punctuation is removed.
+    kept = (" " if unicodedata.category(c).startswith("P") and c != "#" else c for c in topic.casefold())
+    return " ".join("".join(kept).split())
+
+
+def _reviewed(topics: List[str], subject: str, level: str, model: TextModel) -> List[str]:
+    """The topics in learning order, without those that teach the same thing.
+
+    The model answers with numbers, so it can't add or rename topics. If the
+    answer is unusable the topics stay as they are.
+    """
+    try:
+        answer = _parse_json(model.generate(_review_prompt(topics, subject, level)))
+        duplicates = _positions(answer.get("duplicates"), len(topics))
+        order = [i for i in _positions(answer.get("order"), len(topics)) if i not in duplicates]
+    except (ProviderError, ValueError) as e:
+        print(f"⚠️ Keeping the topics of '{subject}' as planned: {e}")
+        return topics
+    if not order or len(duplicates) > len(topics) / 2:
+        return topics
+    for i in range(len(topics)):
+        if i not in order and i not in duplicates:  # forgotten: put it after the topic it followed
+            order.insert(order.index(i - 1) + 1 if i - 1 in order else 0 if i == 0 else len(order), i)
+    return [topics[i] for i in order]
+
+
+def _positions(numbers: Any, count: int) -> List[int]:
+    """Usable positions, counted from 0, from a list of topic numbers counted from 1."""
+    if not isinstance(numbers, list):
+        return []
+    valid = [n - 1 for n in numbers if type(n) is int and 1 <= n <= count]
+    return list(dict.fromkeys(valid))
 
 
 def _parse_numbered_list(text: str) -> List[str]:
@@ -81,6 +125,19 @@ def _parse_json(text: str) -> Dict[str, Any]:
     if not match:
         raise ValueError("no JSON object in the answer")
     return json.loads(match.group(0))
+
+
+def _review_prompt(topics: List[str], subject: str, level: str) -> str:
+    listing = "\n".join(f"{n}. {topic}" for n, topic in enumerate(topics, 1))
+    return f"""You are reviewing the topics of a course on {subject} for {level} learners.
+
+1. Put the topics in learning order: whatever a topic builds on comes before it. Keep the current order where it already works.
+2. Find topics that teach the same thing as another topic. Keep one of them and name the others as duplicates. Related topics are not duplicates.
+
+{listing}
+
+Answer with ONLY this JSON object, using the numbers above:
+{{"order": [1, 2, 3], "duplicates": []}}"""
 
 
 def _selection_prompt(topic: str, subject: str, level: str, videos: List[Video]) -> str:
