@@ -23,7 +23,7 @@ class FakeVideoSearch:
 
     def find(self, query: str) -> List[str]:
         time.sleep(self._delay_seconds)
-        return [hashlib.sha256(query.encode()).hexdigest()[:11]]
+        return [hashlib.sha256(f"{query}{n}".encode()).hexdigest()[:11] for n in range(3)]
 
     def details(self, video_ids: Sequence[str]) -> List[Video]:
         return [Video(id=video_id, title=f"Fake video {video_id}") for video_id in video_ids]

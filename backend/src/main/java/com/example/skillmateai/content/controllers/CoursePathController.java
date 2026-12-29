@@ -5,6 +5,7 @@ import com.example.skillmateai.content.dtos.EnrollCoursePathRequest;
 import com.example.skillmateai.content.dtos.AddReviewRequest;
 import com.example.skillmateai.content.entities.CoursePathEntity;
 import com.example.skillmateai.content.services.CoursePathService;
+import com.example.skillmateai.content.services.TopicService;
 import com.example.skillmateai.content.utilities.CreateContentResponseUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +25,9 @@ public class CoursePathController {
 
     @Autowired
     private CoursePathService coursePathService;
+
+    @Autowired
+    private TopicService topicService;
 
     @Autowired
     private CreateContentResponseUtil createContentResponseUtil;
@@ -166,7 +170,7 @@ public class CoursePathController {
             }
             
             CoursePathEntity coursePath = coursePathService.getCoursePathById(coursePathId);
-            return ResponseEntity.ok(createContentResponseUtil.withData(true, "Course path fetched successfully", "coursePath", coursePath, "topics", coursePathService.getTopics(coursePath)));
+            return ResponseEntity.ok(createContentResponseUtil.withData(true, "Course path fetched successfully", "coursePath", coursePath, "topics", topicService.forLearner(coursePath, coursePathService.getTopics(coursePath))));
         } catch (org.springframework.web.server.ResponseStatusException e){
             return ResponseEntity.status(e.getStatusCode())
                     .body(createContentResponseUtil.basic(false, e.getReason() == null ? "Request failed" : e.getReason()));

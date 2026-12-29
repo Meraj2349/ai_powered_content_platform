@@ -87,6 +87,16 @@ const CourseView: React.FC<{ id: string }> = ({ id }) => {
       });
     }, "Failed to update progress");
 
+  const tryAnotherVideo = (topic: Topic) =>
+    run(async () => {
+      if (!progress) return;
+      const { videoId, videoIds } = topic;
+      const next = videoIds[(videoIds.indexOf(videoId ?? "") + 1) % videoIds.length];
+      await courseAPI.chooseVideo(progress.id, topic.id, next);
+      setSelectedId(topic.id);
+      setTopics((all) => all.map((t) => (t.id === topic.id ? { ...t, videoId: next } : t)));
+    }, "Failed to switch the video");
+
   if (!course) return error ? <Alert>{error}</Alert> : <Spinner />;
 
   return (
@@ -129,6 +139,11 @@ const CourseView: React.FC<{ id: string }> = ({ id }) => {
               topic={selected}
               covered={covered.has(selected.id)}
               onToggle={progress ? () => toggle(selected) : undefined}
+              onTryAnother={
+                progress && selected.videoIds.length > 1
+                  ? () => tryAnotherVideo(selected)
+                  : undefined
+              }
               busy={busy}
             />
           ) : (
@@ -177,9 +192,10 @@ const TopicView: React.FC<{
   topic: Topic;
   covered: boolean;
   onToggle?: () => void;
+  onTryAnother?: () => void;
   busy: boolean;
-}> = ({ topic, covered, onToggle, busy }) => {
-  const embedUrl = youtubeEmbedUrl(topic.videoInfo);
+}> = ({ topic, covered, onToggle, onTryAnother, busy }) => {
+  const embedUrl = youtubeEmbedUrl(topic);
   return (
     <Card title={topic.name}>
       {embedUrl ? (
@@ -194,7 +210,7 @@ const TopicView: React.FC<{
       ) : (
         <p className="text-gray-500 mb-4">No video is available for this topic.</p>
       )}
-      {topic.videoInfo?.title && (
+      {topic.videoInfo?.title && topic.videoInfo.youtubeUrl?.includes(topic.videoId ?? " ") && (
         <p className="font-medium text-gray-900">{topic.videoInfo.title}</p>
       )}
       <p className="text-gray-600 mt-1 mb-4">{topic.description}</p>
@@ -206,6 +222,11 @@ const TopicView: React.FC<{
             className={covered ? "btn-secondary" : "btn-primary"}
           >
             {covered ? "Mark as not done" : "Mark as done"}
+          </button>
+        )}
+        {onTryAnother && (
+          <button onClick={onTryAnother} disabled={busy} className="btn-secondary">
+            Try another video
           </button>
         )}
         {!!topic.estimatedTimeMin && (

@@ -43,7 +43,7 @@ def test_claims_new_and_resumed_jobs():
 
 @pytest.mark.parametrize("send,path,message", [
     (lambda api, job: api.plan(job, ["Variables", "Loops"]), "plan", "plan"),
-    (lambda api, job: api.save_topic(job, 1, VideoChoice("aaaaaaaaaaa", "Clear explanation")), "topics/1", "topic-with-video"),
+    (lambda api, job: api.save_topic(job, 1, VideoChoice("aaaaaaaaaaa", "Clear explanation", ("bbbbbbbbbbb", "ccccccccccc"))), "topics/1", "topic-with-video"),
     (lambda api, job: api.save_topic(job, 0, None), "topics/0", "topic-without-video"),
     (lambda api, job: api.renew(job), "renew", "renew"),
     (lambda api, job: api.postpone(job, datetime(2026, 1, 1, 8, tzinfo=timezone.utc)), "postpone", "postpone"),

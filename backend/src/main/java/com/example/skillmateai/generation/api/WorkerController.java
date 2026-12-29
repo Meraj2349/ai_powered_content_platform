@@ -20,6 +20,7 @@ import java.util.List;
 public class WorkerController {
 
     private static final int MAX_TOPICS = 50;
+    private static final int MAX_ALTERNATIVES = 4;
     private static final int MAX_TEXT = 300;
 
     private final GenerationService generation;
@@ -31,7 +32,7 @@ public class WorkerController {
 
     record PlanMessage(int attempt, List<String> topics) {}
 
-    record TopicMessage(int attempt, String videoId, String reason) {}
+    record TopicMessage(int attempt, String videoId, String reason, List<String> alternativeVideoIds) {}
 
     record PostponeMessage(int attempt, Instant until) {}
 
@@ -63,7 +64,9 @@ public class WorkerController {
         require(position >= 0);
         require(message.videoId() == null || (VideoId.isValid(message.videoId())
                 && message.reason() != null && message.reason().length() <= MAX_TEXT));
-        generation.saveTopic(jobId, message.attempt(), position, new TopicResult(message.videoId(), message.reason()));
+        List<String> others = message.alternativeVideoIds(); // missing from older workers
+        require(others == null || (others.size() <= MAX_ALTERNATIVES && others.stream().allMatch(VideoId::isValid)));
+        generation.saveTopic(jobId, message.attempt(), position, new TopicResult(message.videoId(), message.reason(), others));
     }
 
     @PostMapping("/{jobId}/renew")

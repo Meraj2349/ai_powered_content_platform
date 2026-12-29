@@ -173,6 +173,10 @@ class GenerationApiTest extends ApiTest {
         }
         work(id + "/plan", example("plan"), 204);
         work(id + "/topics/0", example("topic-with-video").put("videoId", "javascript:x"), 400);
+        for (List<String> others : List.of(List.of("bad"), List.of("bbbbbbbbbbb", "ccccccccccc", "ddddddddddd", "eeeeeeeeeee", "fffffffffff"))) {
+            work(id + "/topics/0", example("topic-with-video").set("alternativeVideoIds", json.valueToTree(others)), 400);
+        }
+        work(id + "/topics/0", example("topic-with-video").without(List.of("alternativeVideoIds")), 204); // an older worker
         work(id + "/topics/7", example("topic-with-video"), 409);
         work(id + "/postpone", example("postpone").put("until", "2027-01-01T00:00:00Z"), 400);
         work("missing/renew", example("renew"), 409);

@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 class GenerationJobStoreTest {
 
-    private static final TopicResult VIDEO = new TopicResult("aaaaaaaaaaa", "Clear");
+    private static final TopicResult VIDEO = new TopicResult("aaaaaaaaaaa", "Clear", List.of("bbbbbbbbbbb"));
     private static final Duration EXPIRED = LEASE.plusSeconds(1);
 
     @Autowired MongoTemplate mongo;

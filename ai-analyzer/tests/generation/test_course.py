@@ -67,3 +67,11 @@ def test_the_model_is_not_asked_for_things_it_cannot_see():
     choose_video("Loops", "Python", "beginner", VIDEOS, model)
     assert "subtitle" not in model.prompts[0].lower()
     assert "time" not in model.prompts[0].lower()
+
+
+def test_the_other_videos_are_kept_as_alternatives():
+    videos = [*VIDEOS, Video(id="ccccccccccc", title="Third")]
+    model = Model('{"videoNumber": 2, "reason": "Clear"}')
+    assert choose_video("Loops", "Python", "beginner", videos, model).alternatives == ("aaaaaaaaaaa", "ccccccccccc")
+    fallback = choose_video("Loops", "Python", "beginner", videos, Model("nonsense"))
+    assert fallback.alternatives == ("bbbbbbbbbbb", "ccccccccccc")

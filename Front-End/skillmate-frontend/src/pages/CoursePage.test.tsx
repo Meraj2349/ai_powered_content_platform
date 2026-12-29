@@ -1,0 +1,91 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { expect, it } from "vitest";
+import { AuthProvider } from "../contexts/AuthContext";
+import type { Topic } from "../services/api";
+import { server } from "../test/server";
+import { CoursePage } from "./CoursePage";
+
+const COURSE = "*/api/v1/content/course-path";
+const [A, B] = ["aaaaaaaaaaa", "bbbbbbbbbbb"];
+
+const loops: Topic = {
+  id: "t1",
+  name: "Loops",
+  videoInfo: { youtubeUrl: `https://www.youtube.com/watch?v=${A}`, startTime: 30 },
+  videoId: A,
+  videoIds: [A, B],
+};
+
+const open = async (topic: Topic, enrolled = true) => {
+  server.use(
+    http.get(`${COURSE}/c1`, () =>
+      HttpResponse.json({ coursePath: { id: "c1", title: "Python", createdAt: 0 }, topics: [topic] })
+    ),
+    http.get(`${COURSE}/progress/c1`, () =>
+      enrolled
+        ? HttpResponse.json({ progress: { id: "p1", readiness: 0, progress: [{ topicId: "t1", covered: false }] } })
+        : new HttpResponse(null, { status: 404 })
+    )
+  );
+  render(
+    <MemoryRouter initialEntries={["/courses/c1"]}>
+      <AuthProvider>
+        <Routes>
+          <Route path="/courses/:id" element={<CoursePage />} />
+        </Routes>
+      </AuthProvider>
+    </MemoryRouter>
+  );
+  await screen.findByRole("heading", { name: "Loops" });
+};
+
+const another = () => screen.queryByRole("button", { name: /try another video/i });
+const playing = () => screen.getByTitle("Loops").getAttribute("src");
+
+it("switches to the next video and back around", async () => {
+  const chosen: unknown[] = [];
+  server.use(
+    http.put(`${COURSE}/progress/p1/topics/t1/video`, async ({ request }) => {
+      chosen.push(await request.json());
+      return HttpResponse.json({});
+    })
+  );
+  await open(loops);
+  expect(playing()).toContain(`${A}?start=30`);
+  await userEvent.click(another()!);
+  // The start time belongs to the original video only
+  await expect.poll(playing).toMatch(new RegExp(`${B}\\??$`));
+  await userEvent.click(another()!);
+  await expect.poll(playing).toContain(`${A}?start=30`);
+  expect(chosen).toEqual([{ videoId: B }, { videoId: A }]);
+});
+
+it("keeps the current video when switching fails", async () => {
+  server.use(
+    http.put(`${COURSE}/progress/p1/topics/t1/video`, () =>
+      HttpResponse.json({ message: "This video is gone" }, { status: 400 })
+    )
+  );
+  await open(loops);
+  await userEvent.click(another()!);
+  expect(await screen.findByText("This video is gone")).toBeInTheDocument();
+  expect(playing()).toContain(A);
+});
+
+it("offers no switch without an alternative", async () => {
+  await open({ ...loops, videoIds: [A] });
+  expect(another()).toBeNull();
+});
+
+it("offers no switch before enrolling", async () => {
+  await open(loops, false);
+  expect(another()).toBeNull();
+});
+
+it("says so when no video works any more", async () => {
+  await open({ ...loops, videoId: null, videoIds: [] });
+  expect(screen.getByText(/no video is available/i)).toBeInTheDocument();
+});

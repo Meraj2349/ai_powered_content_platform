@@ -53,7 +53,8 @@ class GenerationApi:
 
     def save_topic(self, job: Job, position: int, choice: Optional[VideoChoice]) -> None:
         self._send(job, f"topics/{position}", videoId=choice.video_id if choice else None,
-                   reason=choice.reason if choice else None)
+                   reason=choice.reason if choice else None,
+                   alternativeVideoIds=list(choice.alternatives) if choice else [])
 
     def renew(self, job: Job) -> None:
         self._send(job, "renew")

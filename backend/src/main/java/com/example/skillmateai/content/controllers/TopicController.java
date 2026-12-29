@@ -1,5 +1,6 @@
 package com.example.skillmateai.content.controllers;
 
+import com.example.skillmateai.content.dtos.ChooseVideoRequest;
 import com.example.skillmateai.content.dtos.ToggleTopicStatusRequest;
 import com.example.skillmateai.content.entities.TopicEntity;
 import com.example.skillmateai.content.services.TopicService;
@@ -42,6 +43,17 @@ public class TopicController {
             log.error("Error fetching topic: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError().body(createContentResponseUtil.basic(false, "An error occurred while fetching topic"));
         }
+    }
+
+    @PutMapping("/progress/{progressId}/topics/{topicId}/video")
+    public ResponseEntity<Map<String,Object>> chooseVideo(@PathVariable String progressId, @PathVariable String topicId,
+                                                          @RequestBody ChooseVideoRequest request){
+        ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
+        if (verificationResult != null) {
+            return verificationResult;
+        }
+        topicService.chooseVideo(progressId, topicId, request.videoId());
+        return ResponseEntity.ok(createContentResponseUtil.basic(true, "Video chosen"));
     }
 
     @PostMapping("progress/toggle-topic-status")

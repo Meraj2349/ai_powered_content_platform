@@ -84,6 +84,7 @@ class CourseAssembler {
                     .description("Learn about " + name + " - " + result.reason())
                     // No title or length: YouTube limits how long its data may be stored
                     .videoInfo(VideoInfo.builder().youtubeUrl("https://www.youtube.com/watch?v=" + result.videoId()).build())
+                    .alternativeVideoIds(result.alternativeVideoIds())
                     .prerequisites(topics.isEmpty() ? List.of() : List.of(topics.getLast().getId()))
                     .tags(tags(name))
                     .build());

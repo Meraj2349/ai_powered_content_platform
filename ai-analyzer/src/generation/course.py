@@ -2,7 +2,7 @@
 import json
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from src.generation.ports import ProviderError, TextModel, Video
 
@@ -15,6 +15,7 @@ FALLBACK_REASON = "Top search result for this topic"
 class VideoChoice:
     video_id: str
     reason: str
+    alternatives: Tuple[str, ...] = ()
 
 
 def plan_topics(subject: str, level: str, model: TextModel) -> List[str]:
@@ -63,10 +64,15 @@ def choose_video(topic: str, subject: str, level: str, videos: List[Video], mode
         answer = _parse_json(model.generate(_selection_prompt(topic, subject, level, videos)))
         number = int(answer.get("videoNumber"))
         if 1 <= number <= len(videos):
-            return VideoChoice(videos[number - 1].id, str(answer.get("reason") or FALLBACK_REASON)[:300])
+            return _choice(number - 1, str(answer.get("reason") or FALLBACK_REASON)[:300], videos)
     except (ProviderError, ValueError, TypeError) as e:
         print(f"⚠️ No usable choice for '{topic}', using the top search result: {e}")
-    return VideoChoice(videos[0].id, FALLBACK_REASON)
+    return _choice(0, FALLBACK_REASON, videos)
+
+
+def _choice(index: int, reason: str, videos: List[Video]) -> VideoChoice:
+    others = tuple(video.id for i, video in enumerate(videos) if i != index)
+    return VideoChoice(videos[index].id, reason, others)
 
 
 def _parse_json(text: str) -> Dict[str, Any]:

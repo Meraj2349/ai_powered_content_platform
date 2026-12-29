@@ -55,9 +55,9 @@ class CourseAssemblerTest {
         job.setDifficulty("beginner");
         job.setPlannedTopics(List.of("Variables", "Rare topic", "The Loops"));
         job.setResults(Map.of(
-                "0", new TopicResult("aaaaaaaaaaa", "Clear"),
-                "1", new TopicResult(null, null),
-                "2", new TopicResult("bbbbbbbbbbb", "Short")));
+                "0", new TopicResult("aaaaaaaaaaa", "Clear", List.of("ccccccccccc")),
+                "1", new TopicResult(null, null, null),
+                "2", new TopicResult("bbbbbbbbbbb", "Short", null)));
         return job;
     }
 
@@ -88,6 +88,7 @@ class CourseAssemblerTest {
         assertThat(course.getCreatorId()).isEqualTo("u1");
         assertThat(course.getSubject()).isEqualTo("Python");
         assertThat(course.getCreatedBy()).isEqualTo("Ada");
+        assertThat(mongo.findById(course.getTopics().getFirst(), TopicEntity.class).getAlternativeVideoIds()).containsExactly("ccccccccccc");
         TopicEntity loops = mongo.findById(course.getTopics().get(1), TopicEntity.class);
         assertThat(loops.getName()).isEqualTo("The Loops");
         assertThat(loops.getDescription()).contains("Short");

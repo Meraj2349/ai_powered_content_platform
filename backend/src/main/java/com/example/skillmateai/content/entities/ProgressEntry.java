@@ -14,4 +14,5 @@ public class ProgressEntry {
     private String topicId;
     private boolean isCovered;
     private long lastUpdated;
+    private String videoId; // set if the learner chose another video
 }

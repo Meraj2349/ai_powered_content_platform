@@ -132,6 +132,10 @@ export interface Topic {
     startTime?: number;
     endTime?: number;
   } | null;
+  /** The video to play for this learner; null if none works any more. */
+  videoId: string | null;
+  /** The videos the learner can choose from. */
+  videoIds: string[];
 }
 
 export interface Review {
@@ -252,6 +256,8 @@ export const courseAPI = {
     api.post(`${COURSE}/review`, { coursePathId, rating, comment }),
   getProgress: (coursePathId: string) =>
     api.get<{ progress: Progress }>(`${COURSE}/progress/${coursePathId}`),
+  chooseVideo: (progressId: string, topicId: string, videoId: string) =>
+    api.put(`${COURSE}/progress/${progressId}/topics/${topicId}/video`, { videoId }),
   toggleTopic: (progressId: string, topicId: string) =>
     api.post<{ data: { isCovered: boolean; newReadiness: number } }>(
       `${COURSE}/progress/toggle-topic-status`,
