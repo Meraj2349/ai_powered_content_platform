@@ -2,7 +2,7 @@
 import hashlib
 import re
 import time
-from typing import List
+from typing import List, Sequence
 
 from src.generation.ports import ProviderError, Video
 
@@ -21,6 +21,9 @@ class FakeVideoSearch:
     def __init__(self, delay_seconds: float = 0):
         self._delay_seconds = delay_seconds
 
-    def search(self, query: str) -> List[Video]:
+    def find(self, query: str) -> List[str]:
         time.sleep(self._delay_seconds)
-        return [Video(id=hashlib.sha256(query.encode()).hexdigest()[:11], title=query)]
+        return [hashlib.sha256(query.encode()).hexdigest()[:11]]
+
+    def details(self, video_ids: Sequence[str]) -> List[Video]:
+        return [Video(id=video_id, title=f"Fake video {video_id}") for video_id in video_ids]

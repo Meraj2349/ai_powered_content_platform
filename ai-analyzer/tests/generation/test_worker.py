@@ -26,6 +26,12 @@ class Api:
             raise self.fail_on_topic[position]
         self.saved[position] = choice and choice.video_id
 
+    def saved_search(self, query):
+        return []
+
+    def save_search(self, query, video_ids):
+        pass
+
     def renew(self, job):
         self.events.append("renew")
 
@@ -53,12 +59,15 @@ class Search:
     def __init__(self, results=None):
         self.results, self.queries = results or {}, []
 
-    def search(self, query):
+    def find(self, query):
         self.queries.append(query)
-        result = self.results.get(query, [Video("aaaaaaaaaaa", "Any")])
+        result = self.results.get(query, ["aaaaaaaaaaa"])
         if isinstance(result, Exception):
             raise result
         return result
+
+    def details(self, video_ids):
+        return [Video(video_id, "Any") for video_id in video_ids]
 
 
 def run(api, model=None, search=None, **options):
@@ -128,9 +137,9 @@ def test_the_claim_is_renewed_during_slow_work():
     import time
 
     class SlowSearch(Search):
-        def search(self, query):
+        def find(self, query):
             time.sleep(0.05)
-            return super().search(query)
+            return super().find(query)
 
     api = Api()
     run(api, search=SlowSearch(), renew_every=0.01)

@@ -9,11 +9,11 @@ import pytest
 from src.generation.api_client import ApiUnavailable, GenerationApi, JobLost
 from src.generation.course import VideoChoice
 
-CONTRACTS = Path(__file__).parents[3] / "contracts" / "generation"
+CONTRACTS = Path(__file__).parents[3] / "contracts"
 
 
-def example(name):
-    return json.loads((CONTRACTS / f"{name}.json").read_text())
+def example(name, folder="generation"):
+    return json.loads((CONTRACTS / folder / f"{name}.json").read_text())
 
 
 class Server:
@@ -55,6 +55,17 @@ def test_sends_the_agreed_messages(send, path, message):
     send(server.api, server.api.claim())
     assert server.requests[1].url.path == f"/internal/generation/job-1/{path}"
     assert json.loads(server.requests[1].content) == example(message)
+
+
+def test_saves_and_reuses_searches():
+    server = Server(204, httpx.Response(200, json=example("saved-search", "videos")))
+    server.api.save_search("Python Loops", ["aaaaaaaaaaa", "bbbbbbbbbbb"])
+    assert server.api.saved_search("Python Loops") == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
+    save, read = server.requests
+    assert (save.method, save.url.path) == ("POST", "/internal/videos/searches")
+    assert json.loads(save.content) == example("save-search", "videos")
+    assert (read.method, read.url.path, read.url.params["query"]) == ("GET", "/internal/videos/searches", "Python Loops")
+    assert read.headers["X-API-Key"] == "key"
 
 
 def test_conflict_means_the_job_is_lost():

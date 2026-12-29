@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from src.generation.api_client import ApiUnavailable, GenerationApi, Job, JobLost
 from src.generation.course import choose_video, plan_topics
 from src.generation.ports import ProviderError, QuotaExhausted, TextModel, VideoSearch
+from src.generation.search import search_videos
 
 RENEW_EVERY_SECONDS = 30  # a claim lasts 2 minutes
 IDLE_SECONDS = 5
@@ -71,7 +72,7 @@ class Worker:
             for position, topic in enumerate(topics):
                 if position in job.finished:
                     continue
-                videos = self._search.search(f"{job.subject} {topic}")
+                videos = search_videos(f"{job.subject} {topic}", self._search, self._api)
                 self._api.save_topic(job, position, choose_video(topic, job.subject, job.level, videos, self._model))
             self._api.complete(job)
             print(f"✅ Job {job.id} finished")

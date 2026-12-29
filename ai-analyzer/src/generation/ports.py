@@ -4,7 +4,7 @@ Real implementations are in gemini.py and youtube.py. Generation itself only
 depends on this file, so a provider can be replaced without touching it.
 """
 from dataclasses import dataclass
-from typing import List, Protocol
+from typing import List, Protocol, Sequence
 
 
 class ProviderError(RuntimeError):
@@ -38,5 +38,14 @@ class TextModel(Protocol):
 
 
 class VideoSearch(Protocol):
-    def search(self, query: str) -> List[Video]:
-        """Embeddable videos, best match first. Raises ProviderError or QuotaExhausted."""
+    def find(self, query: str) -> List[str]:
+        """IDs of embeddable videos, best match first. Only about 100 calls a day are allowed.
+
+        Raises ProviderError or QuotaExhausted.
+        """
+
+    def details(self, video_ids: Sequence[str]) -> List[Video]:
+        """Those of the videos (50 at most) that can be played in the app, in the same order. Cheap.
+
+        Raises ProviderError or QuotaExhausted.
+        """

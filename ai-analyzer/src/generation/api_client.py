@@ -1,11 +1,11 @@
 """The worker's connection to the Spring Boot API, which owns all data.
 
-The messages are described in contracts/generation.
+The messages are described in contracts/.
 """
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, FrozenSet, List, Optional
+from typing import Any, Callable, FrozenSet, List, Optional
 
 import httpx
 
@@ -35,13 +35,13 @@ class Job:
 class GenerationApi:
     def __init__(self, base_url: str, key: str, client: Optional[httpx.Client] = None,
                  sleep: Callable[[float], None] = time.sleep):
-        self._base_url = f"{base_url.rstrip('/')}/internal/generation"
+        self._base_url = f"{base_url.rstrip('/')}/internal"
         self._headers = {"X-API-Key": key}
         self._client = client or httpx.Client(timeout=60)  # a sleeping API needs time to wake up
         self._sleep = sleep
 
     def claim(self) -> Optional[Job]:
-        response = self._post("claim")
+        response = self._request("POST", "generation/claim")
         if response.status_code == 204:
             return None
         body = response.json()
@@ -67,13 +67,19 @@ class GenerationApi:
     def complete(self, job: Job) -> None:
         self._send(job, "complete")
 
-    def _send(self, job: Job, path: str, **fields: Any) -> None:
-        self._post(f"{job.id}/{path}", {"attempt": job.attempt, **fields})
+    def saved_search(self, query: str) -> List[str]:
+        return self._request("GET", "videos/searches", params={"query": query}).json()["videoIds"]
 
-    def _post(self, path: str, body: Optional[Dict[str, Any]] = None) -> httpx.Response:
+    def save_search(self, query: str, video_ids: List[str]) -> None:
+        self._request("POST", "videos/searches", json={"query": query, "videoIds": video_ids})
+
+    def _send(self, job: Job, path: str, **fields: Any) -> None:
+        self._request("POST", f"generation/{job.id}/{path}", json={"attempt": job.attempt, **fields})
+
+    def _request(self, method: str, path: str, **options: Any) -> httpx.Response:
         def request() -> httpx.Response:
             try:
-                response = self._client.post(f"{self._base_url}/{path}", json=body, headers=self._headers)
+                response = self._client.request(method, f"{self._base_url}/{path}", headers=self._headers, **options)
             except httpx.TransportError as e:
                 raise ProviderError(type(e).__name__, temporary=True) from e
             if response.status_code == 409:

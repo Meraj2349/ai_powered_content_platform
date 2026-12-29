@@ -1,6 +1,6 @@
 """Video search through the official YouTube Data API."""
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 import httpx
 
@@ -18,16 +18,18 @@ class YouTubeDataApiSearch:
         self._client = client or httpx.Client(timeout=20)
         self._sleep = sleep
 
-    def search(self, query: str) -> List[Video]:
-        # The daily limit on searches is low, so callers should make one per topic
+    def find(self, query: str) -> List[str]:
         found = self._get("search", part="id", q=query, type="video", videoEmbeddable="true",
                           maxResults=RESULTS_PER_SEARCH)
-        ids = [item["id"]["videoId"] for item in found.get("items", [])]
-        if not ids:
+        return [item["id"]["videoId"] for item in found.get("items", [])]
+
+    def details(self, video_ids: Sequence[str]) -> List[Video]:
+        if not video_ids:
             return []
-        items = self._get("videos", part="snippet,statistics,contentDetails", id=",".join(ids)).get("items", [])
-        by_id = {item["id"]: _to_video(item) for item in items}
-        return [by_id[video_id] for video_id in ids if video_id in by_id]
+        # Deleted and private videos are missing from the answer
+        items = self._get("videos", part="snippet,statistics,contentDetails,status", id=",".join(video_ids)).get("items", [])
+        playable = {item["id"]: _to_video(item) for item in items if _is_playable(item)}
+        return [playable[video_id] for video_id in video_ids if video_id in playable]
 
     def _get(self, path: str, **params: Any) -> Dict[str, Any]:
         def request() -> Dict[str, Any]:
@@ -40,6 +42,13 @@ class YouTubeDataApiSearch:
             raise _to_error(response)
 
         return with_retries(request, self._sleep)
+
+
+def _is_playable(item: Dict[str, Any]) -> bool:
+    status = item.get("status", {})
+    return (status.get("embeddable", True)
+            and status.get("privacyStatus", "public") != "private"
+            and status.get("uploadStatus", "processed") in ("processed", "uploaded"))
 
 
 def _to_video(item: Dict[str, Any]) -> Video:

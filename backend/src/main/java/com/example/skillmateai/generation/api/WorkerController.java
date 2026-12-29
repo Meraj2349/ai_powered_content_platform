@@ -3,6 +3,7 @@ package com.example.skillmateai.generation.api;
 import com.example.skillmateai.generation.GenerationService;
 import com.example.skillmateai.generation.domain.GenerationJob;
 import com.example.skillmateai.generation.domain.TopicResult;
+import com.example.skillmateai.video.domain.VideoId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,15 +12,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.regex.Pattern;
 
-/** The worker's side of generation. The messages are described in contracts/generation. */
+/** The worker's side of generation. The messages are described in contracts/README.md. */
 @RestController
 @RequestMapping("/internal/generation")
 @RequiredArgsConstructor
 public class WorkerController {
 
-    private static final Pattern VIDEO_ID = Pattern.compile("[\\w-]{11}");
     private static final int MAX_TOPICS = 50;
     private static final int MAX_TEXT = 300;
 
@@ -62,7 +61,7 @@ public class WorkerController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void saveTopic(@PathVariable String jobId, @PathVariable int position, @RequestBody TopicMessage message) {
         require(position >= 0);
-        require(message.videoId() == null || (VIDEO_ID.matcher(message.videoId()).matches()
+        require(message.videoId() == null || (VideoId.isValid(message.videoId())
                 && message.reason() != null && message.reason().length() <= MAX_TEXT));
         generation.saveTopic(jobId, message.attempt(), position, new TopicResult(message.videoId(), message.reason()));
     }

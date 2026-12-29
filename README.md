@@ -18,7 +18,7 @@ web app ──> API ──> MongoDB
            worker ──> Gemini, YouTube Data API
 ```
 
-- **The API owns all data.** The worker has no database access. It asks the API for a job and sends results back over `/internal/generation`, protected by a shared key. [contracts/generation](contracts/generation) has an example of every message, and tests on both sides read them.
+- **The API owns all data.** The worker has no database access. It asks the API for a job and sends results back over `/internal`, protected by a shared key. [contracts](contracts) has an example of every message, and tests on both sides read them.
 - **Generation survives restarts.** A worker claims a job for two minutes at a time and saves every finished topic. If it dies, the next attempt continues from there. A job fails after three attempts.
 - **Video searches are scarce.** YouTube allows about 100 a day and each topic takes one. When they run out, jobs wait until midnight Pacific time. Users can generate one course at a time and `MAX_COURSES_PER_DAY` a day.
 - **Providers can be replaced.** Generation depends only on the interfaces in `ai-analyzer/src/generation/ports.py`. `GENERATION_PROVIDER=fake` swaps in made-up courses that need no keys.

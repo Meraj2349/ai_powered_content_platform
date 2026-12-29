@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 public abstract class ApiTest {
 
     protected static final String COURSE = "/api/v1/content/course-path";
-    private static final String KEY = "test-analyzer-key";
+    protected static final String KEY = "test-analyzer-key";
 
     @TestConfiguration
     static class ClockConfiguration {

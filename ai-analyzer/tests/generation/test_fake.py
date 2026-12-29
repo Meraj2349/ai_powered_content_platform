@@ -11,7 +11,7 @@ def test_fake_providers_can_make_a_course():
     model, search = FakeTextModel(), FakeVideoSearch()
     topics = plan_topics("Python", "beginner", model)
     assert len(topics) == 5
-    videos = [choose_video(t, "Python", "beginner", search.search(f"Python {t}"), model).video_id for t in topics]
+    videos = [choose_video(t, "Python", "beginner", search.details(search.find(f"Python {t}")), model).video_id for t in topics]
     assert len(set(videos)) == 5
     assert all(re.fullmatch(r"[\w-]{11}", video) for video in videos)
 

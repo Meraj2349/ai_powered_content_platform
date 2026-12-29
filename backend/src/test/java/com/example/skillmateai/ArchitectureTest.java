@@ -24,4 +24,9 @@ class ArchitectureTest {
     static final ArchRule jobsAreChangedOnlyThroughGenerationService = noClasses()
             .that().resideOutsideOfPackage("..generation..")
             .should().dependOnClassesThat().resideInAnyPackage("..generation.persistence..", "..generation.domain..");
+
+    @ArchTest
+    static final ArchRule videoRecordsAreChangedOnlyThroughTheVideoPackage = noClasses()
+            .that().resideOutsideOfPackage("..video..")
+            .should().dependOnClassesThat().resideInAnyPackage("..video.persistence..");
 }
