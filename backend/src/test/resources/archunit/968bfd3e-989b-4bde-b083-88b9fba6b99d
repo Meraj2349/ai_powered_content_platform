@@ -1,0 +1,7 @@
+Field <com.example.skillmateai.user.controllers.user.UserController.userCourseProgressRepository> has type <com.example.skillmateai.content.repositories.UserCourseProgressRepository> in (UserController.java:0)
+Field <com.example.skillmateai.user.controllers.user.UserController.userRepository> has type <com.example.skillmateai.user.repositories.UserRepository> in (UserController.java:0)
+Field <com.example.skillmateai.user.controllers.user.UserController.userVerificationRepository> has type <com.example.skillmateai.user.repositories.UserVerificationRepository> in (UserController.java:0)
+Method <com.example.skillmateai.user.controllers.user.UserController.deleteLoggedInUser()> calls method <com.example.skillmateai.content.repositories.UserCourseProgressRepository.deleteAll(java.lang.Iterable)> in (UserController.java:83)
+Method <com.example.skillmateai.user.controllers.user.UserController.deleteLoggedInUser()> calls method <com.example.skillmateai.content.repositories.UserCourseProgressRepository.findByUserId(java.lang.String)> in (UserController.java:83)
+Method <com.example.skillmateai.user.controllers.user.UserController.deleteLoggedInUser()> calls method <com.example.skillmateai.user.repositories.UserRepository.deleteById(java.lang.Object)> in (UserController.java:85)
+Method <com.example.skillmateai.user.controllers.user.UserController.deleteLoggedInUser()> calls method <com.example.skillmateai.user.repositories.UserVerificationRepository.deleteByUserEmail(java.lang.String)> in (UserController.java:84)

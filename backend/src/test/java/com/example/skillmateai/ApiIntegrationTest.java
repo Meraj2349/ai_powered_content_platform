@@ -9,6 +9,7 @@ import com.example.skillmateai.user.repositories.UserVerificationRepository;
 import com.example.skillmateai.user.services.VerificationEmailService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,10 +19,15 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Map;
 
@@ -146,6 +152,44 @@ class ApiIntegrationTest {
 
         call(post(COURSE + "/review"), token, Map.of("coursePathId", "c1", "rating", 4), 200);
         call(post(COURSE + "/review"), token, Map.of("coursePathId", "c1", "rating", 5), 400);
+    }
+
+    /** Accepts every generation request the way the analyzer does. */
+    private static final HttpServer ANALYZER = startAnalyzer();
+
+    private static HttpServer startAnalyzer() {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+            server.createContext("/api/v1/generate-course-path", exchange -> {
+                byte[] body = "{\"success\": true, \"requestId\": \"r1\"}".getBytes();
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(202, body.length);
+                exchange.getResponseBody().write(body);
+                exchange.close();
+            });
+            server.start();
+            return server;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @DynamicPropertySource
+    static void analyzer(DynamicPropertyRegistry registry) {
+        registry.add("aiAnalyzer.baseUrl", () -> "http://localhost:" + ANALYZER.getAddress().getPort());
+    }
+
+    @Test
+    void generationIsAcceptedOnlyForVerifiedUsersWithValidInput() throws Exception {
+        call(post(COURSE + "/generate"), null, Map.of("subject", "Python", "difficulty", "beginner"), 401);
+        String unverified = signup("new@example.com").get("jwt").asText();
+        call(post(COURSE + "/generate"), unverified, Map.of("subject", "Python", "difficulty", "beginner"), 403);
+
+        String token = verifiedUser("ada@example.com");
+        call(post(COURSE + "/generate"), token, Map.of("subject", " ", "difficulty", "beginner"), 400);
+        call(post(COURSE + "/generate"), token, Map.of("subject", "x".repeat(201), "difficulty", "beginner"), 400);
+        JsonNode accepted = call(post(COURSE + "/generate"), token, Map.of("subject", "Python", "difficulty", "Beginner"), 202);
+        assertThat(accepted.get("requestId").asText()).isNotBlank();
     }
 
     @Test
