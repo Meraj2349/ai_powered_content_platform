@@ -4,8 +4,15 @@ name: Deploy Spring Boot to Heroku
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   deploy-spring:
+    needs: checks
     runs-on: ubuntu-latest
     defaults:
       run:

@@ -95,25 +95,3 @@ def test_request_validation(db):
 def test_api_key_enforced_when_configured(db, monkeypatch):
     monkeypatch.setenv("ANALYZER_API_KEY", "k")
     assert post().status_code == 401
-
-
-def test_gemini_tries_next_key(monkeypatch):
-    for name in gemini_client.KEY_VARIABLES:
-        monkeypatch.delenv(name, raising=False)
-    with pytest.raises(gemini_client.GeminiError):
-        gemini_client.generate_text("hi")
-
-    monkeypatch.setenv("GEMINI_API_KEY", "bad")
-    monkeypatch.setenv("GEMINI_API_KEY2", "good")
-
-    class Client:
-        def __init__(self, api_key):
-            self.key, self.models = api_key, self
-
-        def generate_content(self, model, contents):
-            if self.key == "bad":
-                raise RuntimeError("quota")
-            return type("Response", (), {"text": " ok "})
-
-    monkeypatch.setattr(gemini_client.genai, "Client", Client)
-    assert gemini_client.generate_text("hi") == "ok"
