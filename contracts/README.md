@@ -28,3 +28,5 @@ longer the current one. The worker must then drop the job.
 | `POST videos/searches` | `save-search.json` | 204 |
 | `POST videos/checks/claim` | none | 200 `claimed-checks.json`, or 204 if none are due |
 | `POST videos/checks` | `checked.json` | 204 |
+| `POST videos/repairs/claim` | none | 200 `claimed-repair.json`, or 204 if no topic needs a new video |
+| `POST videos/repairs/{topicId}` | `repair.json` or `repair-nothing-found.json` | 204 |

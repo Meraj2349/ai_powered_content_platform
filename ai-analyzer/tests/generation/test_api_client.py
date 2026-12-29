@@ -77,6 +77,19 @@ def test_claims_and_reports_video_checks():
     assert json.loads(server.requests[1].content) == example("checked", "videos")
 
 
+def test_claims_and_finishes_repairs():
+    server = Server(httpx.Response(200, json=example("claimed-repair", "videos")), 204, 204, 204)
+    repair = server.api.claim_repair()
+    assert (repair.topic_id, repair.subject, repair.level, repair.topic, repair.excluded) == (
+        "t1", "Python", "beginner", "Loops", frozenset({"aaaaaaaaaaa"}))
+    server.api.save_repair(repair, VideoChoice("bbbbbbbbbbb", "Clear explanation", ("ccccccccccc",)))
+    server.api.save_repair(repair, None)
+    assert server.api.claim_repair() is None
+    assert server.requests[1].url.path == "/internal/videos/repairs/t1"
+    assert json.loads(server.requests[1].content) == example("repair", "videos")
+    assert json.loads(server.requests[2].content) == example("repair-nothing-found", "videos")
+
+
 def test_conflict_means_the_job_is_lost():
     server = Server(httpx.Response(200, json=example("claimed-new")), 409)
     job = server.api.claim()

@@ -15,6 +15,8 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 public class CoursePathEntity {
+
+    public static final String TITLE_SUFFIX = " Learning Path";
     
     @Id
     private String id;
@@ -29,4 +31,11 @@ public class CoursePathEntity {
     private List<String> topics; // references to topic IDs
     private List<ReviewEntity> reviews; // Course ratings and reviews
     private Double averageRating; // Calculated average rating
+
+    public String subjectOrTitle() {
+        if (subject != null) {
+            return subject;
+        }
+        return title == null ? "" : title.replace(TITLE_SUFFIX, "");
+    }
 }

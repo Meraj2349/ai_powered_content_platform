@@ -49,23 +49,23 @@ public class Videos {
                 .stream().map(Video::getId).collect(Collectors.toSet());
     }
 
-    /** Starts watching videos that were just found. Those already known are left alone. */
+    /** Watches videos that YouTube just returned, which proves that they work. */
     public void registerPlayable(Collection<String> ids) {
-        register(ids, in(checkInterval));
+        upsert(ids, new Update().set("available", true).set("failedChecks", 0).set("checkAfter", in(checkInterval)));
     }
 
-    /** Starts watching videos that may be gone already. Those already known are left alone. */
+    /** Watches videos that may be gone already. Those already known are left alone. */
     public void registerUnchecked(Collection<String> ids) {
-        register(ids, clock.millis());
+        upsert(ids, new Update().setOnInsert("available", true).setOnInsert("failedChecks", 0)
+                .setOnInsert("checkAfter", clock.millis()));
     }
 
-    private void register(Collection<String> ids, long checkAfter) {
+    private void upsert(Collection<String> ids, Update update) {
         if (ids.isEmpty()) {
             return;
         }
         BulkOperations bulk = mongo.bulkOps(BulkOperations.BulkMode.UNORDERED, Video.class);
-        ids.forEach(id -> bulk.upsert(query(where("_id").is(id)), new Update()
-                .setOnInsert("available", true).setOnInsert("failedChecks", 0).setOnInsert("checkAfter", checkAfter)));
+        ids.forEach(id -> bulk.upsert(query(where("_id").is(id)), update));
         bulk.execute();
     }
 

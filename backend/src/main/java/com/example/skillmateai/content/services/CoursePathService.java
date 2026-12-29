@@ -250,7 +250,7 @@ public class CoursePathService {
         if(subject.isBlank() || level.isBlank()){
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Subject and difficulty are required");
         }
-        return coursePathRepository.findBySubjectAndLevel(exactly(subject), exactly(subject + " Learning Path"), exactly(level),
+        return coursePathRepository.findBySubjectAndLevel(exactly(subject), exactly(subject + CoursePathEntity.TITLE_SUFFIX), exactly(level),
                 Sort.by(Sort.Order.desc("averageRating"), Sort.Order.desc("createdAt")), Limit.of(MAX_EXISTING_COURSES));
     }
 

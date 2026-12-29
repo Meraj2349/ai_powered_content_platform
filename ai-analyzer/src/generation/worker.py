@@ -67,7 +67,7 @@ class Worker:
 
     def _do_upkeep(self) -> bool:
         try:
-            return self._check_videos()
+            return self._check_videos() or self._replace_video()
         except QuotaExhausted:
             self._upkeep_after = next_quota_reset(self._now())
         except ProviderError as e:
@@ -82,6 +82,16 @@ class Worker:
         playable = [video.id for video in self._search.details(checked)]
         self._api.save_checks(checked, playable)
         print(f"🔎 Checked {len(checked)} videos, {len(checked) - len(playable)} can't be played")
+        return True
+
+    def _replace_video(self) -> bool:
+        repair = self._api.claim_repair()
+        if repair is None:
+            return False
+        videos = search_videos(f"{repair.subject} {repair.topic}", self._search, self._api, exclude=repair.excluded)
+        choice = choose_video(repair.topic, repair.subject, repair.level, videos, self._model)
+        self._api.save_repair(repair, choice)
+        print(f"🔧 {'Replaced the video' if choice else 'Found no new video'} for topic {repair.topic_id}")
         return True
 
     def _generate(self, job: Job) -> None:

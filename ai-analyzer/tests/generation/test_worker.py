@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from src.generation.api_client import ApiUnavailable, Job, JobLost
+from src.generation.api_client import ApiUnavailable, Job, JobLost, Repair
 from src.generation.ports import ProviderError, QuotaExhausted, Video
 from src.generation.worker import Worker, next_quota_reset
 
@@ -14,6 +14,7 @@ class Api:
         self.job = Job("j1", 1, "Python", "beginner", topics, frozenset(finished))
         self.saved, self.events, self.fail_on_topic = {}, [], {}
         self.due, self.checks = [], []
+        self.repair, self.repaired = None, []
 
     def claim(self):
         job, self.job = self.job, None
@@ -39,6 +40,13 @@ class Api:
 
     def save_checks(self, checked, playable):
         self.checks.append((checked, playable))
+
+    def claim_repair(self):
+        repair, self.repair = self.repair, None
+        return repair
+
+    def save_repair(self, repair, choice):
+        self.repaired.append((repair.topic_id, choice and choice.video_id))
 
     def renew(self, job):
         self.events.append("renew")
@@ -207,3 +215,22 @@ def test_a_failed_check_marks_nothing_and_pauses_checking(error, pause):
     now += timedelta(seconds=1)
     worker.process_next()
     assert youtube.calls == 2
+
+
+REPAIR = Repair("t1", "Python", "beginner", "Loops", frozenset({"a"}))
+
+
+@pytest.mark.parametrize("found,chosen", [(["a", "b"], "b"), (["a"], None), ([], None)])
+def test_replaces_the_video_of_a_topic(found, chosen):
+    api, search = IdleApi(), Search({"Python Loops": found})
+    api.repair = REPAIR
+    assert run(api, search=search) is True
+    assert search.queries == ["Python Loops"]
+    assert api.repaired == [("t1", chosen)]
+
+
+def test_a_repair_waits_when_the_quota_is_used_up():
+    api = IdleApi()
+    api.repair = REPAIR
+    assert run(api, search=Search({"Python Loops": QuotaExhausted()})) is False
+    assert api.repaired == []

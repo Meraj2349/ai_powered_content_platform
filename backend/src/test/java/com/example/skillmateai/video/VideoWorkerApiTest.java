@@ -88,7 +88,7 @@ class VideoWorkerApiTest extends ApiTest {
         mongo.save(TopicEntity.builder().id("t1").alternativeVideoIds(List.of("bbbbbbbbbbb"))
                 .videoInfo(VideoInfo.builder().youtubeUrl("https://youtu.be/aaaaaaaaaaa").build()).build());
         mongo.save(TopicEntity.builder().id("t2").build());
-        courseVideos.register();
+        courseVideos.sweep();
         assertThat(work("videos/checks/claim", null, 200).get("videoIds")).hasSize(2);
     }
 }

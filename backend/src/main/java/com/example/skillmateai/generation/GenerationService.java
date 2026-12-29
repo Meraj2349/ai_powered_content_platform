@@ -4,6 +4,7 @@ import com.example.skillmateai.generation.domain.GenerationJob;
 import com.example.skillmateai.generation.domain.GenerationJob.Status;
 import com.example.skillmateai.generation.domain.TopicResult;
 import com.example.skillmateai.generation.persistence.GenerationJobStore;
+import com.example.skillmateai.content.services.VideoRepairs;
 import com.example.skillmateai.video.Videos;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -34,15 +35,17 @@ public class GenerationService {
     private final CourseAssembler assembler;
     private final WorkerWaker waker;
     private final Videos videos;
+    private final VideoRepairs repairs;
     private final Clock clock;
     private final int maxCoursesPerDay;
 
-    GenerationService(GenerationJobStore jobs, CourseAssembler assembler, WorkerWaker waker, Videos videos, Clock clock,
+    GenerationService(GenerationJobStore jobs, CourseAssembler assembler, WorkerWaker waker, Videos videos, VideoRepairs repairs, Clock clock,
                       @Value("${app.generation.max-courses-per-day:2}") int maxCoursesPerDay) {
         this.jobs = jobs;
         this.assembler = assembler;
         this.waker = waker;
         this.videos = videos;
+        this.repairs = repairs;
         this.clock = clock;
         this.maxCoursesPerDay = maxCoursesPerDay;
     }
@@ -71,10 +74,10 @@ public class GenerationService {
         return jobId;
     }
 
-    /** Covers a worker that went to sleep before a job was postponed until now, lost its claim, or has videos to check. */
+    /** Covers a worker that went to sleep before a job was postponed until now, lost its claim, or has videos to look after. */
     @Scheduled(initialDelay = 1, fixedDelay = 1, timeUnit = TimeUnit.MINUTES)
     void wakeWorkerIfNeeded() {
-        if (jobs.hasClaimable() || videos.hasDue()) {
+        if (jobs.hasClaimable() || videos.hasDue() || repairs.hasDue()) {
             waker.wake();
         }
     }

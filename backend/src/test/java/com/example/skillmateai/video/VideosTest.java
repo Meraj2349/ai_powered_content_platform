@@ -113,6 +113,16 @@ class VideosTest {
     }
 
     @Test
+    void aVideoFoundPlayableInANewSearchIsAvailableAgain() {
+        videos.registerUnchecked(List.of(A));
+        check(Set.of());
+        clock.advance(DAY);
+        check(Set.of());
+        videos.registerPlayable(List.of(A));
+        assertThat(videos.unavailable(List.of(A))).isEmpty();
+    }
+
+    @Test
     void theBatchOfAStoppedWorkerCanBeClaimedAgain() {
         videos.registerUnchecked(List.of(A));
         videos.claimDue();

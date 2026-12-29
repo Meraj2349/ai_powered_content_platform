@@ -84,9 +84,8 @@ class CourseAssembler {
             topics.add(TopicEntity.builder()
                     .id("topic-" + job.getId() + "-" + i)
                     .name(name)
-                    .description("Learn about " + name + " - " + result.reason())
-                    // No title or length: YouTube limits how long its data may be stored
-                    .videoInfo(VideoInfo.builder().youtubeUrl("https://www.youtube.com/watch?v=" + result.videoId()).build())
+                    .description(TopicEntity.describe(name, result.reason()))
+                    .videoInfo(VideoInfo.of(result.videoId()))
                     .alternativeVideoIds(result.alternativeVideoIds())
                     .prerequisites(topics.isEmpty() ? List.of() : List.of(topics.getLast().getId()))
                     .tags(tags(name))
@@ -108,7 +107,7 @@ class CourseAssembler {
                 .creatorId(creator.getId())
                 .createdBy(creator.getFirstName())
                 .subject(job.getSubject())
-                .title(job.getSubject() + " Learning Path")
+                .title(job.getSubject() + CoursePathEntity.TITLE_SUFFIX)
                 .description("A step-by-step learning path for mastering %s at %s level."
                         .formatted(job.getSubject(), job.getDifficulty()))
                 .targetLevel(job.getDifficulty())

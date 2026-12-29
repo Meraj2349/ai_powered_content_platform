@@ -31,6 +31,10 @@ public class TopicEntity {
     private Integer estimatedTimeMin;
     private List<String> tags;
 
+    public static String describe(String name, String reasonForVideo) {
+        return "Learn about " + name + " - " + reasonForVideo;
+    }
+
     /** All videos for this topic, the main one first. */
     @JsonIgnore
     public List<String> getAllVideoIds() {

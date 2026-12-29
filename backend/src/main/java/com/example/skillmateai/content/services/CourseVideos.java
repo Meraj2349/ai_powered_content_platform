@@ -8,21 +8,24 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
-/** Has the videos of all courses watched, including courses made before videos were watched. */
+/** Goes through all topics, including older ones: has their videos watched, and replaced where none works. */
 @Service
 @RequiredArgsConstructor
 public class CourseVideos {
 
     private final MongoTemplate mongo;
     private final Videos videos;
+    private final VideoRepairs repairs;
 
-    @Scheduled(initialDelay = 1, fixedDelay = 24 * 60, timeUnit = TimeUnit.MINUTES)
-    public void register() {
+    @Scheduled(initialDelayString = "${app.videos.sweep-interval:1h}", fixedDelayString = "${app.videos.sweep-interval:1h}")
+    public void sweep() {
         try (Stream<TopicEntity> topics = mongo.stream(new Query(), TopicEntity.class)) {
-            topics.forEach(topic -> videos.registerUnchecked(topic.getAllVideoIds()));
+            topics.forEach(topic -> {
+                videos.registerUnchecked(topic.getAllVideoIds());
+                repairs.queueIfNeeded(topic);
+            });
         }
     }
 }

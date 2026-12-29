@@ -5,7 +5,7 @@ The messages are described in contracts/.
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable, FrozenSet, List, Optional
+from typing import Any, Callable, Dict, FrozenSet, List, Optional
 
 import httpx
 
@@ -32,6 +32,16 @@ class Job:
     finished: FrozenSet[int]
 
 
+@dataclass(frozen=True)
+class Repair:
+    """A topic that needs a new video."""
+    topic_id: str
+    subject: str
+    level: str
+    topic: str
+    excluded: FrozenSet[str]
+
+
 class GenerationApi:
     def __init__(self, base_url: str, key: str, client: Optional[httpx.Client] = None,
                  sleep: Callable[[float], None] = time.sleep):
@@ -52,9 +62,7 @@ class GenerationApi:
         self._send(job, "plan", topics=topics)
 
     def save_topic(self, job: Job, position: int, choice: Optional[VideoChoice]) -> None:
-        self._send(job, f"topics/{position}", videoId=choice.video_id if choice else None,
-                   reason=choice.reason if choice else None,
-                   alternativeVideoIds=list(choice.alternatives) if choice else [])
+        self._send(job, f"topics/{position}", **_to_message(choice))
 
     def renew(self, job: Job) -> None:
         self._send(job, "renew")
@@ -82,6 +90,16 @@ class GenerationApi:
     def save_checks(self, checked: List[str], playable: List[str]) -> None:
         self._request("POST", "videos/checks", json={"checked": checked, "playable": playable})
 
+    def claim_repair(self) -> Optional[Repair]:
+        response = self._request("POST", "videos/repairs/claim")
+        if response.status_code == 204:
+            return None
+        body = response.json()
+        return Repair(body["topicId"], body["subject"], body["difficulty"], body["topic"], frozenset(body["excludedVideoIds"]))
+
+    def save_repair(self, repair: Repair, choice: Optional[VideoChoice]) -> None:
+        self._request("POST", f"videos/repairs/{repair.topic_id}", json=_to_message(choice))
+
     def _send(self, job: Job, path: str, **fields: Any) -> None:
         self._request("POST", f"generation/{job.id}/{path}", json={"attempt": job.attempt, **fields})
 
@@ -101,3 +119,9 @@ class GenerationApi:
             return with_retries(request, self._sleep)
         except ProviderError as e:
             raise ApiUnavailable(f"The API did not accept '{path}': {e}") from e
+
+
+def _to_message(choice: Optional[VideoChoice]) -> Dict[str, Any]:
+    if choice is None:
+        return {"videoId": None, "reason": None, "alternativeVideoIds": []}
+    return {"videoId": choice.video_id, "reason": choice.reason, "alternativeVideoIds": list(choice.alternatives)}
