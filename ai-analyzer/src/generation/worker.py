@@ -1,5 +1,8 @@
 """Takes jobs from the API and generates the courses, one at a time.
 
+A new job only has its topics planned. It comes back for the videos once the
+learner has approved the topics.
+
 Every finished topic is saved right away. If this process dies, its claim on the
 job runs out and the next attempt continues with the topics that are missing.
 """
@@ -96,11 +99,11 @@ class Worker:
 
     def _generate(self, job: Job) -> None:
         try:
-            topics = job.topics
-            if topics is None:
-                topics = plan_topics(job.subject, job.level, self._model)
-                self._api.plan(job, topics)
-            for position, topic in enumerate(topics):
+            if job.topics is None:
+                self._api.plan(job, plan_topics(job.subject, job.level, self._model))
+                print(f"📝 Job {job.id} is planned and waits for the learner")
+                return  # it can be claimed again once the learner has approved the topics
+            for position, topic in enumerate(job.topics):
                 if position in job.finished:
                     continue
                 videos = search_videos(f"{job.subject} {topic}", self._search, self._api)

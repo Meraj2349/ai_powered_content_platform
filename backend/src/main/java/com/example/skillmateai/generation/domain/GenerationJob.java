@@ -17,7 +17,8 @@ import java.util.Map;
 @Data
 public class GenerationJob {
 
-    public enum Status { PENDING, RUNNING, COMPLETED, FAILED }
+    /** REVIEW: the topics are planned and the learner has to approve them. */
+    public enum Status { PENDING, RUNNING, REVIEW, COMPLETED, FAILED, CANCELLED }
 
     @Id
     private String id;

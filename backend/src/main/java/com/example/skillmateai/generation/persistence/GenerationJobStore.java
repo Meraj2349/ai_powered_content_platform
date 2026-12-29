@@ -34,6 +34,7 @@ public class GenerationJobStore {
 
     public static final Duration LEASE = Duration.ofMinutes(2);
     public static final int MAX_ATTEMPTS = 3;
+    private static final Duration REVIEW_TIME = Duration.ofDays(7);
     private static final Duration RETRY_DELAY = Duration.ofMinutes(1);
     private static final String INTERRUPTED = "Course generation was interrupted. Please try again.";
 
@@ -63,7 +64,7 @@ public class GenerationJobStore {
     }
 
     public Optional<GenerationJob> claim() {
-        failAbandoned();
+        endAbandoned();
         Update claim = touch().set("status", Status.RUNNING)
                 .set("leaseExpiresAt", leaseEnd())
                 .set("waitingForQuota", false)
@@ -84,8 +85,11 @@ public class GenerationJobStore {
                 where("status").is(Status.RUNNING).and("leaseExpiresAt").lte(now).and("attemptsUsed").lt(MAX_ATTEMPTS)));
     }
 
-    /** Ends jobs whose last allowed attempt stopped responding. */
-    public void failAbandoned() {
+    /** Ends jobs whose last allowed attempt stopped responding, and plans nobody approved. */
+    public void endAbandoned() {
+        mongo.updateMulti(query(where("status").is(Status.REVIEW)
+                        .and("updatedAt").lte(clock.instant().minus(REVIEW_TIME).toEpochMilli())),
+                touch().set("status", Status.CANCELLED), GenerationJob.class);
         mongo.updateMulti(query(where("status").is(Status.RUNNING)
                         .and("leaseExpiresAt").lte(clock.millis())
                         .and("attemptsUsed").gte(MAX_ATTEMPTS)),
@@ -96,11 +100,23 @@ public class GenerationJobStore {
         return update(held(id, attempt), touch().set("leaseExpiresAt", leaseEnd()));
     }
 
-    /** Saves the topics. An existing plan is kept, because results refer to it by position. */
+    /** Saves the topics and hands them to the learner, which ends the claim. Repeating it changes nothing. */
     public boolean plan(String id, int attempt, List<String> topics) {
         return update(held(id, attempt).and("plannedTopics").is(null),
-                touch().set("plannedTopics", topics).set("leaseExpiresAt", leaseEnd()))
-                || renew(id, attempt);
+                touch().set("plannedTopics", topics).set("status", Status.REVIEW))
+                || mongo.exists(query(inReview(id).and("attempt").is(attempt)), GenerationJob.class);
+    }
+
+    /** Queues the job again with the topics the learner wants. Planning doesn't use up attempts for finding videos. */
+    public boolean approve(String id, List<String> topics) {
+        return update(inReview(id), touch().set("plannedTopics", topics)
+                .set("status", Status.PENDING)
+                .set("notBefore", 0L)
+                .set("attemptsUsed", 0));
+    }
+
+    public boolean cancel(String id) {
+        return update(inReview(id), touch().set("status", Status.CANCELLED));
     }
 
     public boolean saveTopic(String id, int attempt, int index, TopicResult result) {
@@ -132,14 +148,30 @@ public class GenerationJobStore {
     }
 
     public boolean hasActiveJob(String userId) {
-        return mongo.exists(query(where("userId").is(userId).and("status").in(Status.PENDING, Status.RUNNING)),
-                GenerationJob.class);
+        return mongo.exists(active(userId), GenerationJob.class);
     }
 
-    /** Jobs the user started within the period, not counting failed ones. */
-    public long countSince(String userId, Duration period) {
-        return mongo.count(query(where("userId").is(userId).and("status").ne(Status.FAILED)
-                .and("createdAt").gt(clock.instant().minus(period).toEpochMilli())), GenerationJob.class);
+    /** The user's unfinished job, which may be waiting for approval. */
+    public Optional<GenerationJob> findActive(String userId) {
+        return Optional.ofNullable(mongo.findOne(active(userId).with(Sort.by(Sort.Direction.DESC, "createdAt")), GenerationJob.class));
+    }
+
+    private static Query active(String userId) {
+        return query(where("userId").is(userId).and("status").in(Status.PENDING, Status.RUNNING, Status.REVIEW));
+    }
+
+    /** Courses the user started within the period, not counting failed and cancelled ones. */
+    public long countCoursesSince(String userId, Duration period) {
+        return mongo.count(query(startedSince(userId, period).and("status").nin(Status.FAILED, Status.CANCELLED)), GenerationJob.class);
+    }
+
+    /** Everything the user started within the period, however it ended. */
+    public long countPlansSince(String userId, Duration period) {
+        return mongo.count(query(startedSince(userId, period)), GenerationJob.class);
+    }
+
+    private Criteria startedSince(String userId, Duration period) {
+        return where("userId").is(userId).and("createdAt").gt(clock.instant().minus(period).toEpochMilli());
     }
 
     public void deleteByUserId(String userId) {
@@ -148,6 +180,10 @@ public class GenerationJobStore {
 
     private static Criteria held(String id, int attempt) {
         return where("_id").is(id).and("status").is(Status.RUNNING).and("attempt").is(attempt);
+    }
+
+    private static Criteria inReview(String id) {
+        return where("_id").is(id).and("status").is(Status.REVIEW);
     }
 
     private boolean update(Criteria criteria, Update update) {

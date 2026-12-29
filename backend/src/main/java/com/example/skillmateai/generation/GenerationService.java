@@ -5,6 +5,7 @@ import com.example.skillmateai.generation.domain.GenerationJob.Status;
 import com.example.skillmateai.generation.domain.TopicResult;
 import com.example.skillmateai.generation.persistence.GenerationJobStore;
 import com.example.skillmateai.content.services.VideoRepairs;
+import com.example.skillmateai.content.utilities.TopicNames;
 import com.example.skillmateai.video.Videos;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -26,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 public class GenerationService {
 
     private static final Duration DAY = Duration.ofDays(1);
+    private static final int MAX_PLANS_PER_DAY = 10; // each uses the language model, even if it's cancelled
     private static final int MIN_PERCENT_WITH_VIDEO = 70;
     private static final String FAILED = "The course could not be generated. Please try again later.";
     private static final String TOO_FEW_VIDEOS =
@@ -61,11 +63,15 @@ public class GenerationService {
         if (jobs.find(jobId).isPresent()) {
             return jobId;
         }
-        jobs.failAbandoned();
+        jobs.endAbandoned();
         if (jobs.hasActiveJob(userId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Another course of yours is already being generated");
         }
-        if (jobs.countSince(userId, DAY) >= maxCoursesPerDay) {
+        if (jobs.countPlansSince(userId, DAY) >= MAX_PLANS_PER_DAY) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "You can start %d times a day. Please try again later.".formatted(MAX_PLANS_PER_DAY));
+        }
+        if (jobs.countCoursesSince(userId, DAY) >= maxCoursesPerDay) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "You can generate %d courses a day. Please try again later.".formatted(maxCoursesPerDay));
         }
@@ -83,10 +89,39 @@ public class GenerationService {
     }
 
     public GenerationJob getForUser(String jobId, String userId) {
-        jobs.failAbandoned();
+        jobs.endAbandoned();
         // Someone else's job is reported as missing rather than forbidden
         return jobs.find(jobId).filter(job -> userId.equals(job.getUserId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Generation request not found"));
+    }
+
+    /** The user's unfinished job, for instance one started on another device. */
+    public Optional<GenerationJob> findActive(String userId) {
+        jobs.endAbandoned();
+        return jobs.findActive(userId);
+    }
+
+    /** Starts the search for videos. Only the first approval counts. */
+    public void approve(String jobId, String userId, List<String> topics) {
+        GenerationJob job = getForUser(jobId, userId);
+        List<String> approved = TopicNames.validated(topics, maxTopics(job));
+        if (jobs.approve(jobId, approved)) {
+            waker.wake();
+        } else if (getForUser(jobId, userId).getStatus() == Status.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This course was cancelled");
+        }
+    }
+
+    /** Only possible until the topics are approved, because after that it has cost video searches. */
+    public void cancel(String jobId, String userId) {
+        getForUser(jobId, userId);
+        if (!jobs.cancel(jobId) && getForUser(jobId, userId).getStatus() != Status.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This course can't be cancelled any more");
+        }
+    }
+
+    public static int maxTopics(GenerationJob job) {
+        return TopicNames.maxFor(job.getDifficulty());
     }
 
     public void deleteForUser(String userId) {

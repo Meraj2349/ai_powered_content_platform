@@ -7,9 +7,10 @@ import axios from "axios";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CourseGrid } from "../../components/CourseCard";
-import { Card, ProgressBar } from "../../components/ui";
+import { Card, ProgressBar, Spinner } from "../../components/ui";
 import type { CourseSummary, GenerationJob } from "../../services/api";
 import { courseAPI, errorMessage } from "../../services/api";
+import { TopicReview } from "./TopicReview";
 
 const POLL_INTERVAL_MS = 4000;
 const STORAGE_KEY = "generationRequest";
@@ -21,16 +22,44 @@ export const GenerateCoursePage: React.FC = () => {
     localStorage.getItem(STORAGE_KEY)
   );
   const [error, setError] = useState("");
+  const [searching, setSearching] = useState(!requestId);
 
+  const start = (id: string) => {
+    localStorage.setItem(STORAGE_KEY, id);
+    setError("");
+    setRequestId(id);
+  };
+
+  const reset = (message = "") => {
+    localStorage.removeItem(STORAGE_KEY);
+    setError(message);
+    setRequestId(null);
+  };
+
+  // The learner may have started a course on another device
+  useEffect(() => {
+    if (!searching) return;
+    let active = true;
+    courseAPI
+      .getCurrentGeneration()
+      .then(({ data }) => {
+        if (active && data.job) start(data.job.id);
+      })
+      .catch(() => {}) // the form still works without it
+      .finally(() => {
+        if (active) setSearching(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [searching]);
+
+  if (searching) return <Spinner />;
   if (!requestId) {
     return (
       <GenerateForm
         initialError={error}
-        onStarted={(id) => {
-          localStorage.setItem(STORAGE_KEY, id);
-          setError("");
-          setRequestId(id);
-        }}
+        onStarted={start}
       />
     );
   }
@@ -41,11 +70,7 @@ export const GenerateCoursePage: React.FC = () => {
         localStorage.removeItem(STORAGE_KEY);
         navigate(`/courses/${courseId}`, { replace: true, state: { skippedTopics } });
       }}
-      onFailed={(message) => {
-        localStorage.removeItem(STORAGE_KEY);
-        setError(message);
-        setRequestId(null);
-      }}
+      onEnded={reset}
     />
   );
 };
@@ -53,8 +78,9 @@ export const GenerateCoursePage: React.FC = () => {
 const GenerationProgress: React.FC<{
   requestId: string;
   onCompleted: (courseId: string, skippedTopics: string[]) => void;
-  onFailed: (message: string) => void;
-}> = ({ requestId, onCompleted, onFailed }) => {
+  /** Called without a message if the learner ended it here. */
+  onEnded: (message?: string) => void;
+}> = ({ requestId, onCompleted, onEnded }) => {
   const [job, setJob] = useState<GenerationJob | null>(null);
   const [polls, setPolls] = useState(0);
 
@@ -71,14 +97,19 @@ const GenerationProgress: React.FC<{
             return;
           }
           if (data.job.status === "FAILED") {
-            onFailed(data.job.error || "Course generation failed");
+            onEnded(data.job.error || "Course generation failed");
+            return;
+          }
+          if (data.job.status === "CANCELLED") {
+            onEnded("This course was cancelled");
             return;
           }
           setJob(data.job);
+          if (data.job.status === "REVIEW") return; // checks go on after the approval
         } catch (err) {
           if (!active) return;
           if (axios.isAxiosError(err) && err.response?.status === 404) {
-            onFailed("This generation request no longer exists");
+            onEnded("This generation request no longer exists");
             return;
           }
           // Anything else is likely temporary: keep polling
@@ -94,6 +125,19 @@ const GenerationProgress: React.FC<{
     // The callbacks change on every render and must not restart the timer
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestId, polls]);
+
+  if (job?.status === "REVIEW") {
+    return (
+      <TopicReview
+        job={job}
+        onApproved={() => {
+          setJob({ ...job, status: "PENDING" });
+          setPolls((count) => count + 1);
+        }}
+        onCancelled={() => onEnded()}
+      />
+    );
+  }
 
   const percent = job?.totalTopics
     ? Math.round((100 * (job.completedTopics ?? 0)) / job.totalTopics)

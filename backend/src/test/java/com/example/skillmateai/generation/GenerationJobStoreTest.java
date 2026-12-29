@@ -49,6 +49,13 @@ class GenerationJobStoreTest {
         return store.claim().orElseThrow();
     }
 
+    /** Plans the topics, has the learner approve them and claims the job again. Returns the new attempt. */
+    private int claimApproved(String id, String... topics) {
+        assertThat(store.plan(id, claim().getAttempt(), List.of(topics))).isTrue();
+        assertThat(store.approve(id, List.of(topics))).isTrue();
+        return claim().getAttempt();
+    }
+
     private GenerationJob job(String id) {
         return store.find(id).orElseThrow();
     }
@@ -85,8 +92,7 @@ class GenerationJobStoreTest {
     @Test
     void expiredClaimIsRetakenWithTheSavedWork() {
         create("j1");
-        int first = claim().getAttempt();
-        assertThat(store.plan("j1", first, List.of("One", "Two"))).isTrue();
+        int first = claimApproved("j1", "One", "Two");
         assertThat(store.saveTopic("j1", first, 0, VIDEO)).isTrue();
         assertThat(store.claim()).isEmpty();
 
@@ -100,8 +106,7 @@ class GenerationJobStoreTest {
     @Test
     void workingKeepsTheClaimAlive() {
         create("j1");
-        int attempt = claim().getAttempt();
-        store.plan("j1", attempt, List.of("One"));
+        int attempt = claimApproved("j1", "One");
         clock.advance(LEASE.minusSeconds(1));
         assertThat(store.renew("j1", attempt)).isTrue();
         clock.advance(LEASE.minusSeconds(1));
@@ -115,8 +120,7 @@ class GenerationJobStoreTest {
         create("j1");
         int old = claim().getAttempt();
         clock.advance(EXPIRED);
-        int current = claim().getAttempt();
-        store.plan("j1", current, List.of("One"));
+        claimApproved("j1", "One");
         GenerationJob before = job("j1");
 
         assertThat(store.plan("j1", old, List.of("Other"))).isFalse();
@@ -132,9 +136,9 @@ class GenerationJobStoreTest {
     @Test
     void repeatedTopicIsStoredOnceAndUnknownTopicsAreRejected() {
         create("j1");
-        int attempt = claim().getAttempt();
-        assertThat(store.saveTopic("j1", attempt, 0, VIDEO)).isFalse(); // nothing planned yet
-        store.plan("j1", attempt, List.of("One", "Two"));
+        assertThat(store.saveTopic("j1", claim().getAttempt(), 0, VIDEO)).isFalse(); // nothing planned yet
+        clock.advance(EXPIRED);
+        int attempt = claimApproved("j1", "One", "Two");
         store.saveTopic("j1", attempt, 1, VIDEO);
         store.saveTopic("j1", attempt, 1, VIDEO);
         assertThat(store.saveTopic("j1", attempt, 2, VIDEO)).isFalse();
@@ -210,12 +214,12 @@ class GenerationJobStoreTest {
         assertThat(store.hasActiveJob("u1")).isTrue();
         store.fail("j1", claim().getAttempt(), "Sorry");
         assertThat(store.hasActiveJob("u1")).isFalse();
-        assertThat(store.countSince("u1", Duration.ofDays(1))).isZero(); // failures don't count
+        assertThat(store.countCoursesSince("u1", Duration.ofDays(1))).isZero(); // failures don't count
 
         create("j2");
-        assertThat(store.countSince("u1", Duration.ofDays(1))).isEqualTo(1);
+        assertThat(store.countCoursesSince("u1", Duration.ofDays(1))).isEqualTo(1);
         clock.advance(Duration.ofDays(2));
-        assertThat(store.countSince("u1", Duration.ofDays(1))).isZero();
+        assertThat(store.countCoursesSince("u1", Duration.ofDays(1))).isZero();
     }
 
     @Test
@@ -232,5 +236,91 @@ class GenerationJobStoreTest {
         claim();
         clock.advance(EXPIRED);
         assertThat(store.hasClaimable()).isTrue();
+    }
+
+    private void planned(String id) {
+        create(id);
+        store.plan(id, claim().getAttempt(), List.of("One", "Two"));
+    }
+
+    @Test
+    void aPlannedJobWaitsForTheLearnerWithoutHoldingAWorker() {
+        planned("j1");
+        assertThat(job("j1").getStatus()).isEqualTo(GenerationJob.Status.REVIEW);
+        clock.advance(Duration.ofDays(6));
+        assertThat(store.claim()).isEmpty();
+        assertThat(store.hasClaimable()).isFalse();
+        assertThat(store.hasActiveJob("u1")).isTrue();
+        assertThat(store.saveTopic("j1", 1, 0, VIDEO)).isFalse(); // a worker from before reviews existed
+    }
+
+    @Test
+    void theApprovedTopicsAreTheOnesWorkedOnWithAllAttemptsLeft() {
+        planned("j1");
+        assertThat(store.approve("j1", List.of("Two", "Three"))).isTrue();
+        int previous = 1;
+        for (int i = 0; i < MAX_ATTEMPTS; i++) {
+            GenerationJob claimed = claim();
+            assertThat(claimed.getPlannedTopics()).containsExactly("Two", "Three");
+            assertThat(claimed.getAttempt()).isGreaterThan(previous);
+            previous = claimed.getAttempt();
+            clock.advance(EXPIRED);
+        }
+    }
+
+    @Test
+    void onlyAWaitingPlanCanBeApprovedOrCancelled() {
+        create("j1");
+        assertThat(store.approve("j1", List.of("One"))).isFalse();
+        assertThat(store.cancel("j1")).isFalse();
+        store.plan("j1", claim().getAttempt(), List.of("One"));
+        store.approve("j1", List.of("One"));
+        assertThat(store.approve("j1", List.of("Other"))).isFalse();
+        assertThat(store.cancel("j1")).isFalse();
+        assertThat(claim().getPlannedTopics()).containsExactly("One");
+    }
+
+    @Test
+    void aCancelledJobIsOverAndFreesTheLearner() {
+        planned("j1");
+        assertThat(store.cancel("j1")).isTrue();
+        assertThat(store.approve("j1", List.of("One"))).isFalse();
+        assertThat(store.claim()).isEmpty();
+        assertThat(store.hasActiveJob("u1")).isFalse();
+        assertThat(store.countCoursesSince("u1", Duration.ofDays(1))).isZero();
+        assertThat(store.countPlansSince("u1", Duration.ofDays(1))).isEqualTo(1);
+    }
+
+    @Test
+    void aPlanLeftAloneForAWeekIsCancelled() {
+        planned("j1");
+        clock.advance(Duration.ofDays(7).minusSeconds(1));
+        store.endAbandoned();
+        assertThat(job("j1").getStatus()).isEqualTo(GenerationJob.Status.REVIEW);
+        clock.advance(Duration.ofSeconds(2));
+        store.endAbandoned();
+        assertThat(job("j1").getStatus()).isEqualTo(GenerationJob.Status.CANCELLED);
+    }
+
+    @Test
+    void findsTheLearnersUnfinishedJob() {
+        assertThat(store.findActive("u1")).isEmpty();
+        planned("j1");
+        store.create("other", "u2", "Python", "beginner");
+        assertThat(store.findActive("u1").orElseThrow().getId()).isEqualTo("j1");
+        store.cancel("j1");
+        assertThat(store.findActive("u1")).isEmpty();
+    }
+
+    @Test
+    void aJobPlannedBeforeReviewsExistedJustContinues() {
+        create("j1");
+        claim();
+        GenerationJob old = job("j1");
+        old.setPlannedTopics(List.of("One", "Two"));
+        mongo.save(old);
+        assertThat(store.saveTopic("j1", old.getAttempt(), 0, VIDEO)).isTrue();
+        clock.advance(EXPIRED);
+        assertThat(claim().getResults()).containsOnlyKeys("0");
     }
 }

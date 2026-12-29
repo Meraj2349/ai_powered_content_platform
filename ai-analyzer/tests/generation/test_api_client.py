@@ -51,7 +51,8 @@ def test_claims_new_and_resumed_jobs():
     (lambda api, job: api.complete(job), "complete", "complete"),
 ])
 def test_sends_the_agreed_messages(send, path, message):
-    server = Server(httpx.Response(200, json=example("claimed-new")))
+    claimed = "claimed-new" if example(message)["attempt"] == 1 else "claimed-approved"
+    server = Server(httpx.Response(200, json=example(claimed)))
     send(server.api, server.api.claim())
     assert server.requests[1].url.path == f"/internal/generation/job-1/{path}"
     assert json.loads(server.requests[1].content) == example(message)

@@ -17,6 +17,9 @@ Every request goes to `/internal/...` and needs the `X-API-Key` header.
 | `POST generation/{jobId}/fail` | `fail.json` | 204 |
 | `POST generation/{jobId}/complete` | `complete.json` | 204 |
 
+Sending the plan ends the claim: the learner now reviews the topics. After that
+the job can be claimed again, with the topics as the learner wants them.
+
 Every request about a job is answered with 409 if the worker's `attempt` is no
 longer the current one. The worker must then drop the job.
 

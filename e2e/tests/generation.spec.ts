@@ -32,10 +32,15 @@ const signUp = async (page: Page) => {
   await page.waitForURL("**/dashboard");
 };
 
-const generate = async (page: Page, subject: string) => {
+const requestCourse = async (page: Page, subject: string) => {
   await page.goto("/generate");
   await page.locator("#subject").fill(subject);
   await page.locator("form button[type=submit]").click();
+};
+
+const generate = async (page: Page, subject: string) => {
+  await requestCourse(page, subject);
+  await page.getByRole("button", { name: "Find videos" }).click();
 };
 
 const expectFiveTopicCourse = async (page: Page, subject: string) => {
@@ -64,7 +69,7 @@ test("a new learner signs up and generates a course", async ({ page }) => {
 
 test("a failed generation is explained and can be tried again", async ({ page }) => {
   await signUp(page);
-  await generate(page, "fail this one");
+  await requestCourse(page, "fail this one");
   await expect(page.getByText(/could not be generated/)).toBeVisible();
   await generate(page, "Cooking");
   await expectFiveTopicCourse(page, "Cooking");
@@ -80,7 +85,7 @@ test("a second learner is offered the course and can switch videos", async ({ pa
 
   const second = await (await browser.newContext()).newPage();
   await signUp(second);
-  await generate(second, " astronomy ");
+  await requestCourse(second, " astronomy ");
   await expect(second.getByText("This course already exists")).toBeVisible();
   await second.getByRole("link", { name: "View Course" }).click();
   await second.getByRole("button", { name: /enroll/i }).click();

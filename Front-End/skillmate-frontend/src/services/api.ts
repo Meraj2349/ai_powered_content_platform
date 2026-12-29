@@ -168,7 +168,10 @@ export interface GenerationJob {
   id: string;
   subject: string;
   difficulty: string;
-  status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+  /** REVIEW: the topics are planned and wait for the learner's approval. */
+  status: "PENDING" | "RUNNING" | "REVIEW" | "COMPLETED" | "FAILED" | "CANCELLED";
+  topics?: string[];
+  maxTopics?: number;
   completedTopics?: number;
   totalTopics?: number;
   /** Topics no suitable video was found for. */
@@ -232,6 +235,13 @@ export const courseAPI = {
     ),
   getGenerationStatus: (requestId: string) =>
     api.get<{ job: GenerationJob }>(`${COURSE}/generate/status/${requestId}`),
+  /** The learner's unfinished course, for instance one started on another device. */
+  getCurrentGeneration: () =>
+    api.get<{ job: GenerationJob | null }>(`${COURSE}/generate/current`),
+  approveTopics: (requestId: string, topics: string[]) =>
+    api.put(`${COURSE}/generate/${requestId}/topics`, { topics }),
+  cancelGeneration: (requestId: string) =>
+    api.delete(`${COURSE}/generate/${requestId}`),
   getMine: () =>
     api.get<{
       userCoursePaths: {

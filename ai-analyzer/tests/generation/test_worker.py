@@ -90,10 +90,20 @@ def run(api, model=None, search=None, **options):
     return Worker(api, model or Model(), search or Search(), **options).process_next()
 
 
-def test_generates_a_whole_course_with_one_search_per_topic():
-    api, search = Api(), Search({"Python Loops": []})
+TOPICS = ["Variables", "Loops", "Files"]
+
+
+def test_only_plans_a_new_course_so_the_learner_can_review_it():
+    api, search = Api(), Search()
     assert run(api, search=search) is True
-    assert api.events == [("plan", ["Variables", "Loops", "Files"]), "complete"]
+    assert api.events == [("plan", TOPICS)]
+    assert search.queries == []
+
+
+def test_finds_a_video_for_every_approved_topic_with_one_search_each():
+    api, search = Api(TOPICS), Search({"Python Loops": []})
+    assert run(api, search=search) is True
+    assert api.events == ["complete"]
     assert api.saved == {0: "aaaaaaaaaaa", 1: None, 2: "aaaaaaaaaaa"}
     assert search.queries == ["Python Variables", "Python Loops", "Python Files"]
 
@@ -112,7 +122,7 @@ def test_nothing_to_do():
 
 
 def test_waits_for_tomorrow_when_the_quota_is_used_up():
-    api = Api()
+    api = Api(TOPICS)
     now = datetime(2026, 1, 1, 20, tzinfo=timezone.utc)
     run(api, search=Search({"Python Loops": QuotaExhausted()}), now=lambda: now)
     assert api.saved == {0: "aaaaaaaaaaa"}
@@ -142,11 +152,11 @@ def test_failures_are_reported(error, temporary):
 
 @pytest.mark.parametrize("error", [JobLost(), ApiUnavailable("down")])
 def test_leaves_the_job_alone_when_it_is_lost_or_the_api_is_gone(error):
-    api = Api()
+    api = Api(TOPICS)
     api.fail_on_topic = {1: error}
     run(api)
     assert api.saved == {0: "aaaaaaaaaaa"}
-    assert api.events == [("plan", ["Variables", "Loops", "Files"])]
+    assert api.events == []
 
 
 def test_the_claim_is_renewed_during_slow_work():
@@ -157,7 +167,7 @@ def test_the_claim_is_renewed_during_slow_work():
             time.sleep(0.05)
             return super().find(query)
 
-    api = Api()
+    api = Api(TOPICS)
     run(api, search=SlowSearch(), renew_every=0.01)
     assert "renew" in api.events
     count = len(api.events)
@@ -191,7 +201,7 @@ def test_checks_videos_when_there_is_no_course_to_generate():
 
 
 def test_courses_come_before_checks():
-    api = Api()
+    api = Api(TOPICS)
     api.due = ["a"]
     run(api)
     assert api.events[-1] == "complete"
