@@ -26,3 +26,5 @@ longer the current one. The worker must then drop the job.
 |---|---|---|
 | `GET videos/searches?query=` | none | 200 `saved-search.json`, or `no-saved-search.json` |
 | `POST videos/searches` | `save-search.json` | 204 |
+| `POST videos/checks/claim` | none | 200 `claimed-checks.json`, or 204 if none are due |
+| `POST videos/checks` | `checked.json` | 204 |

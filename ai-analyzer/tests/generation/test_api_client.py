@@ -68,6 +68,15 @@ def test_saves_and_reuses_searches():
     assert read.headers["X-API-Key"] == "key"
 
 
+def test_claims_and_reports_video_checks():
+    server = Server(httpx.Response(200, json=example("claimed-checks", "videos")), 204, 204)
+    assert server.api.claim_checks() == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
+    server.api.save_checks(["aaaaaaaaaaa", "bbbbbbbbbbb"], playable=["aaaaaaaaaaa"])
+    assert server.api.claim_checks() == []
+    assert [r.url.path for r in server.requests[:2]] == ["/internal/videos/checks/claim", "/internal/videos/checks"]
+    assert json.loads(server.requests[1].content) == example("checked", "videos")
+
+
 def test_conflict_means_the_job_is_lost():
     server = Server(httpx.Response(200, json=example("claimed-new")), 409)
     job = server.api.claim()

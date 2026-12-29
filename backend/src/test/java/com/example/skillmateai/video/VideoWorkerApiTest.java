@@ -1,6 +1,9 @@
 package com.example.skillmateai.video;
 
 import com.example.skillmateai.ApiTest;
+import com.example.skillmateai.content.entities.TopicEntity;
+import com.example.skillmateai.content.entities.VideoInfo;
+import com.example.skillmateai.content.services.CourseVideos;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +20,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class VideoWorkerApiTest extends ApiTest {
 
     @Autowired VideoSearches searches;
+    @Autowired Videos videos;
+    @Autowired CourseVideos courseVideos;
 
     private JsonNode saved(String query) throws Exception {
         return send(get("/internal/videos/searches").param("query", query).header("X-API-Key", KEY), null, 200);
@@ -62,5 +67,28 @@ class VideoWorkerApiTest extends ApiTest {
         }
         work("videos/searches", Map.of("query", " ", "videoIds", List.of("aaaaaaaaaaa")), 400);
         work("videos/searches", Map.of("query", "x".repeat(601), "videoIds", List.of("aaaaaaaaaaa")), 400);
+    }
+
+    @Test
+    void videosAreCheckedWithTheAgreedMessages() throws Exception {
+        work("videos/checks/claim", null, 204);
+        videos.registerUnchecked(List.of("aaaaaaaaaaa", "bbbbbbbbbbb"));
+        for (int day = 0; day < 2; day++) {
+            JsonNode claimed = work("videos/checks/claim", null, 200);
+            assertThat(claimed.get("videoIds")).containsExactlyInAnyOrderElementsOf(example("videos/claimed-checks").get("videoIds"));
+            work("videos/checks", example("videos/checked"), 204);
+            clock.advance(Duration.ofDays(7));
+        }
+        assertThat(videos.unavailable(List.of("aaaaaaaaaaa", "bbbbbbbbbbb"))).containsExactly("bbbbbbbbbbb");
+        work("videos/checks", Map.of("checked", List.of("aaaaaaaaaaa")), 400);
+    }
+
+    @Test
+    void videosOfExistingCoursesAreRegistered() throws Exception {
+        mongo.save(TopicEntity.builder().id("t1").alternativeVideoIds(List.of("bbbbbbbbbbb"))
+                .videoInfo(VideoInfo.builder().youtubeUrl("https://youtu.be/aaaaaaaaaaa").build()).build());
+        mongo.save(TopicEntity.builder().id("t2").build());
+        courseVideos.register();
+        assertThat(work("videos/checks/claim", null, 200).get("videoIds")).hasSize(2);
     }
 }

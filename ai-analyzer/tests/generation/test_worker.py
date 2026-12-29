@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -13,6 +13,7 @@ class Api:
     def __init__(self, topics=None, finished=()):
         self.job = Job("j1", 1, "Python", "beginner", topics, frozenset(finished))
         self.saved, self.events, self.fail_on_topic = {}, [], {}
+        self.due, self.checks = [], []
 
     def claim(self):
         job, self.job = self.job, None
@@ -31,6 +32,13 @@ class Api:
 
     def save_search(self, query, video_ids):
         pass
+
+    def claim_checks(self):
+        due, self.due = self.due, []
+        return due
+
+    def save_checks(self, checked, playable):
+        self.checks.append((checked, playable))
 
     def renew(self, job):
         self.events.append("renew")
@@ -147,3 +155,55 @@ def test_the_claim_is_renewed_during_slow_work():
     count = len(api.events)
     time.sleep(0.05)
     assert len(api.events) == count  # and no longer afterwards
+
+
+class IdleApi(Api):
+    """Has no course to generate, but videos to check."""
+
+    def __init__(self, *due):
+        super().__init__()
+        self.job, self.due = None, list(due)
+
+
+class Details:
+    def __init__(self, result):
+        self.result, self.calls = result, 0
+
+    def details(self, video_ids):
+        self.calls += 1
+        if isinstance(self.result, Exception):
+            raise self.result
+        return [Video(i, "Any") for i in video_ids if i in self.result]
+
+
+def test_checks_videos_when_there_is_no_course_to_generate():
+    api = IdleApi("a", "b")
+    assert run(api, search=Details(["a"])) is True
+    assert api.checks == [(["a", "b"], ["a"])]
+
+
+def test_courses_come_before_checks():
+    api = Api()
+    api.due = ["a"]
+    run(api)
+    assert api.events[-1] == "complete"
+    assert api.checks == []
+
+
+@pytest.mark.parametrize("error,pause", [
+    (ProviderError("down", temporary=True), timedelta(minutes=10)),
+    (QuotaExhausted(), timedelta(hours=12, minutes=1)),
+])
+def test_a_failed_check_marks_nothing_and_pauses_checking(error, pause):
+    now = datetime(2026, 1, 1, 20, tzinfo=timezone.utc)
+    api, youtube = IdleApi("a"), Details(error)
+    worker = Worker(api, Model(), youtube, now=lambda: now)
+    assert worker.process_next() is False
+    assert api.checks == []
+    api.due = ["a"]
+    now += pause - timedelta(seconds=1)
+    assert worker.process_next() is False
+    assert youtube.calls == 1
+    now += timedelta(seconds=1)
+    worker.process_next()
+    assert youtube.calls == 2

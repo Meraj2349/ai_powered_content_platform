@@ -8,6 +8,7 @@ import com.example.skillmateai.generation.domain.GenerationJob;
 import com.example.skillmateai.generation.domain.TopicResult;
 import com.example.skillmateai.user.entities.UserEntity;
 import com.example.skillmateai.user.repositories.UserRepository;
+import com.example.skillmateai.video.Videos;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -20,6 +21,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -61,8 +63,12 @@ class CourseAssemblerTest {
         return job;
     }
 
+    private Videos videos() {
+        return new Videos(mongo, clock, Duration.ofDays(7), Duration.ofDays(1));
+    }
+
     private String assemble() {
-        return new CourseAssembler(mongo, users, clock).assemble(job()).orElseThrow();
+        return new CourseAssembler(mongo, users, videos(), clock).assemble(job()).orElseThrow();
     }
 
     private void assertComplete(String courseId) {
@@ -89,6 +95,8 @@ class CourseAssemblerTest {
         assertThat(course.getSubject()).isEqualTo("Python");
         assertThat(course.getCreatedBy()).isEqualTo("Ada");
         assertThat(mongo.findById(course.getTopics().getFirst(), TopicEntity.class).getAlternativeVideoIds()).containsExactly("ccccccccccc");
+        clock.advance(Duration.ofDays(7));
+        assertThat(videos().claimDue()).containsExactlyInAnyOrder("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc");
         TopicEntity loops = mongo.findById(course.getTopics().get(1), TopicEntity.class);
         assertThat(loops.getName()).isEqualTo("The Loops");
         assertThat(loops.getDescription()).contains("Short");
@@ -109,7 +117,7 @@ class CourseAssemblerTest {
             return mongo.insert((Object) call.getArgument(0));
         }).when(dying).insert(any(Object.class));
 
-        assertThatThrownBy(() -> new CourseAssembler(dying, users, clock).assemble(job())).hasMessage("killed");
+        assertThatThrownBy(() -> new CourseAssembler(dying, users, videos(), clock).assemble(job())).hasMessage("killed");
         assertComplete(assemble());
     }
 
@@ -127,7 +135,7 @@ class CourseAssemblerTest {
     @Test
     void nothingIsStoredForADeletedUser() {
         users.deleteById("u1");
-        assertThat(new CourseAssembler(mongo, users, clock).assemble(job())).isEmpty();
+        assertThat(new CourseAssembler(mongo, users, videos(), clock).assemble(job())).isEmpty();
         assertThat(mongo.count(new Query(), CoursePathEntity.class)).isZero();
         assertThat(mongo.count(new Query(), TopicEntity.class)).isZero();
     }
@@ -140,7 +148,7 @@ class CourseAssemblerTest {
             return users.addCreatedCourse(call.getArgument(0), call.getArgument(1));
         }).when(deletedLater).addCreatedCourse(any(), any());
 
-        assertThat(new CourseAssembler(mongo, deletedLater, clock).assemble(job())).isEmpty();
+        assertThat(new CourseAssembler(mongo, deletedLater, videos(), clock).assemble(job())).isEmpty();
         assertThat(users.count()).isZero();
         assertThat(mongo.count(new Query(), UserCourseProgressEntity.class)).isZero();
         assertThat(mongo.count(new Query(), CoursePathEntity.class)).isZero();

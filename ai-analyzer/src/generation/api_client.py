@@ -74,6 +74,14 @@ class GenerationApi:
     def save_search(self, query: str, video_ids: List[str]) -> None:
         self._request("POST", "videos/searches", json={"query": query, "videoIds": video_ids})
 
+    def claim_checks(self) -> List[str]:
+        """Videos to check, 50 at most."""
+        response = self._request("POST", "videos/checks/claim")
+        return [] if response.status_code == 204 else response.json()["videoIds"]
+
+    def save_checks(self, checked: List[str], playable: List[str]) -> None:
+        self._request("POST", "videos/checks", json={"checked": checked, "playable": playable})
+
     def _send(self, job: Job, path: str, **fields: Any) -> None:
         self._request("POST", f"generation/{job.id}/{path}", json={"attempt": job.attempt, **fields})
 

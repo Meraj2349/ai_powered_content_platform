@@ -9,6 +9,7 @@ import com.example.skillmateai.generation.domain.GenerationJob;
 import com.example.skillmateai.generation.domain.TopicResult;
 import com.example.skillmateai.user.entities.UserEntity;
 import com.example.skillmateai.user.repositories.UserRepository;
+import com.example.skillmateai.video.Videos;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -36,6 +37,7 @@ class CourseAssembler {
 
     private final MongoTemplate mongo;
     private final UserRepository users;
+    private final Videos videos;
     private final Clock clock;
 
     /** Returns the course ID, or nothing if the user no longer exists. */
@@ -49,6 +51,7 @@ class CourseAssembler {
         UserCourseProgressEntity progress = progress(job, course);
 
         topics.forEach(this::insertIfMissing);
+        videos.registerPlayable(topics.stream().flatMap(topic -> topic.getAllVideoIds().stream()).toList());
         insertIfMissing(course);
         insertIfMissing(progress);
         users.addCreatedCourse(job.getUserId(), course.getId());

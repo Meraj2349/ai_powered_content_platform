@@ -1,6 +1,7 @@
 package com.example.skillmateai.generation;
 
 import com.example.skillmateai.ApiTest;
+import com.example.skillmateai.video.Videos;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ class GenerationApiTest extends ApiTest {
     private static final String WORKER = "/internal/generation";
 
     @Autowired GenerationService generation;
+    @Autowired Videos videos;
 
     /** Sends a message to the generation endpoints. */
     @Override
@@ -198,6 +200,13 @@ class GenerationApiTest extends ApiTest {
         verifyNoInteractions(waker);
         start();
         clearInvocations(waker);
+        generation.wakeWorkerIfNeeded();
+        verify(waker).wake();
+    }
+
+    @Test
+    void theWorkerIsWokenToCheckVideos() {
+        videos.registerUnchecked(List.of("aaaaaaaaaaa"));
         generation.wakeWorkerIfNeeded();
         verify(waker).wake();
     }

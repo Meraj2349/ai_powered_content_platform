@@ -17,6 +17,7 @@ from src.generation.search import search_videos
 RENEW_EVERY_SECONDS = 30  # a claim lasts 2 minutes
 IDLE_SECONDS = 5
 OUTAGE_SECONDS = 30
+UPKEEP_PAUSE = timedelta(minutes=10)  # after a failure
 YOUTUBE_TIME = ZoneInfo("America/Los_Angeles")
 
 
@@ -35,6 +36,7 @@ class Worker:
         self._search = search
         self._now = now
         self._renew_every = renew_every
+        self._upkeep_after = datetime.min.replace(tzinfo=timezone.utc)
 
     def run(self, stop: threading.Event) -> None:
         while not stop.is_set():
@@ -49,10 +51,10 @@ class Worker:
             stop.wait(wait)
 
     def process_next(self) -> bool:
-        """Work on one job. Returns False if there was none."""
+        """Work on one course or, if there is none, look after existing ones. Returns False if there was nothing to do."""
         job = self._api.claim()
         if job is None:
-            return False
+            return self._now() >= self._upkeep_after and self._do_upkeep()
         print(f"🛠️ Job {job.id}, attempt {job.attempt}: {len(job.finished)} topics already done")
         try:
             with self._keep_claim(job):
@@ -61,6 +63,25 @@ class Worker:
             print(f"⚠️ Job {job.id} now belongs to another attempt or was deleted")
         except ApiUnavailable as e:
             print(f"⚠️ Leaving job {job.id} for a later attempt: {e}")
+        return True
+
+    def _do_upkeep(self) -> bool:
+        try:
+            return self._check_videos()
+        except QuotaExhausted:
+            self._upkeep_after = next_quota_reset(self._now())
+        except ProviderError as e:
+            print(f"⚠️ Upkeep failed: {e}")
+            self._upkeep_after = self._now() + UPKEEP_PAUSE
+        return False
+
+    def _check_videos(self) -> bool:
+        checked = self._api.claim_checks()
+        if not checked:
+            return False
+        playable = [video.id for video in self._search.details(checked)]
+        self._api.save_checks(checked, playable)
+        print(f"🔎 Checked {len(checked)} videos, {len(checked) - len(playable)} can't be played")
         return True
 
     def _generate(self, job: Job) -> None:
