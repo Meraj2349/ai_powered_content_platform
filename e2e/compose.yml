@@ -1,5 +1,10 @@
-# Used with ../docker-compose.yml: made-up courses, so no keys are needed
+# Used with ../docker-compose.yml: made-up courses, so no keys are needed, and videos checked every few seconds
 services:
+  app:
+    environment:
+      VIDEO_CHECK_INTERVAL: 5s
+      VIDEO_RECHECK_INTERVAL: 5s
+      VIDEO_SWEEP_INTERVAL: 5s
   analyzer:
     environment:
       GENERATION_PROVIDER: fake

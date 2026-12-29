@@ -70,6 +70,44 @@ test("a failed generation is explained and can be tried again", async ({ page })
   await expectFiveTopicCourse(page, "Cooking");
 });
 
+const playing = (page: Page) => page.locator('iframe[src*="youtube-nocookie.com/embed/"]').getAttribute("src");
+
+test("a second learner is offered the course and can switch videos", async ({ page, browser }) => {
+  await signUp(page);
+  await generate(page, "Astronomy");
+  await expectFiveTopicCourse(page, "Astronomy");
+  const original = await playing(page);
+
+  const second = await (await browser.newContext()).newPage();
+  await signUp(second);
+  await generate(second, " astronomy ");
+  await expect(second.getByText("This course already exists")).toBeVisible();
+  await second.getByRole("link", { name: "View Course" }).click();
+  await second.getByRole("button", { name: /enroll/i }).click();
+  await second.getByRole("button", { name: "Try another video" }).click();
+  await expect.poll(() => playing(second)).not.toBe(original);
+  const chosen = await playing(second);
+  await second.reload();
+  expect(await playing(second)).toBe(chosen);
+
+  await page.reload();
+  expect(await playing(page)).toBe(original);
+});
+
+test("videos that disappear are replaced", async ({ page }) => {
+  await signUp(page);
+  await generate(page, "Vanishing");
+  await expectFiveTopicCourse(page, "Vanishing");
+  const original = await playing(page);
+  await expect(async () => {
+    await page.reload();
+    // Without a working video there is no player for a moment
+    const current = await page.locator('iframe[src*="youtube-nocookie.com/embed/"]').getAttribute("src", { timeout: 2000 });
+    expect(current).not.toBe(original);
+  }).toPass({ timeout: 60_000, intervals: [3000] });
+  await expect(page.getByText("Chosen by the fake provider")).toBeVisible();
+});
+
 test("a course survives the worker being killed", async ({ page }) => {
   test.setTimeout(300_000); // the dead worker's claim has to run out first
   await signUp(page);

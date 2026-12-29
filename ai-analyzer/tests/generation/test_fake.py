@@ -19,3 +19,13 @@ def test_fake_providers_can_make_a_course():
 def test_a_subject_can_ask_for_failure():
     with pytest.raises(ProviderError):
         plan_topics("fail please", "beginner", FakeTextModel())
+
+
+def test_a_subject_can_ask_for_videos_that_vanish():
+    search = FakeVideoSearch()
+    first = search.find("vanishing part 1")
+    assert len(search.details(first)) == 3
+    assert search.details(first) == []
+    second = search.find("vanishing part 1")
+    assert not set(first) & set(second)
+    assert len(search.details(second)) == len(search.details(second)) == 3

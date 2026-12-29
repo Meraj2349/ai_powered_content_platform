@@ -20,7 +20,8 @@ web app ──> API ──> MongoDB
 
 - **The API owns all data.** The worker has no database access. It asks the API for a job and sends results back over `/internal`, protected by a shared key. [contracts](contracts) has an example of every message, and tests on both sides read them.
 - **Generation survives restarts.** A worker claims a job for two minutes at a time and saves every finished topic. If it dies, the next attempt continues from there. A job fails after three attempts.
-- **Video searches are scarce.** YouTube allows about 100 a day and each topic takes one. When they run out, jobs wait until midnight Pacific time. Users can generate one course at a time and `MAX_COURSES_PER_DAY` a day.
+- **Video searches are scarce.** YouTube allows about 100 a day and each topic takes one. When they run out, jobs wait until midnight Pacific time. Users can generate one course at a time and `MAX_COURSES_PER_DAY` a day. Existing courses for the same subject and level are offered first, and search results are reused for 29 days.
+- **Videos are looked after.** Each topic keeps up to five videos, and learners can switch between them for themselves. The worker checks all videos weekly. One that fails two checks a day apart is no longer shown, and the topic's next video takes over. A topic with none left gets a new search, at most `MAX_REPAIR_SEARCHES_PER_DAY` a day.
 - **Providers can be replaced.** Generation depends only on the interfaces in `ai-analyzer/src/generation/ports.py`. `GENERATION_PROVIDER=fake` swaps in made-up courses that need no keys.
 
 The web app polls `GET /api/v1/content/course-path/generate/status/{requestId}` for progress.
@@ -84,7 +85,7 @@ The backend tests use, and empty, a database named `skillmate_test`. One browser
 2. Write one failing test, make it pass, tidy up. Repeat for the next case.
 3. Before changing code that has no test, write one that records what it does now.
 
-`ArchitectureTest` fails the build when a controller uses a repository directly, or when code outside `generation` touches its jobs.
+`ArchitectureTest` fails the build when a controller uses a repository directly, or when code outside `generation` or `video` touches their records.
 
 ## Production settings
 
