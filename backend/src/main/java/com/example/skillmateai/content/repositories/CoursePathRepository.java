@@ -4,6 +4,9 @@ import com.example.skillmateai.content.entities.CoursePathEntity;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.data.mongodb.repository.Query;
 
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Sort;
+
 import java.util.List;
 
 public interface CoursePathRepository extends MongoRepository<CoursePathEntity, String> {
@@ -17,4 +20,9 @@ public interface CoursePathRepository extends MongoRepository<CoursePathEntity, 
     // Fuzzy search methods for similar titles
     @Query("{'title': {$regex: ?0, $options: 'i'}}")
     List<CoursePathEntity> findByTitleRegex(String titlePattern);
+
+    /** Courses about exactly this subject. Those without a subject, which are older, are found by their title. */
+    @Query("{'$or': [{'subject': {$regex: ?0, $options: 'i'}}, "
+            + "{'subject': null, 'title': {$regex: ?1, $options: 'i'}}], 'targetLevel': {$regex: ?2, $options: 'i'}}")
+    List<CoursePathEntity> findBySubjectAndLevel(String subjectPattern, String titlePattern, String levelPattern, Sort sort, Limit limit);
 }

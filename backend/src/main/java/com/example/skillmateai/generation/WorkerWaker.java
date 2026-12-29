@@ -11,7 +11,7 @@ import org.springframework.web.client.RestClientException;
  * ask for jobs. The answer doesn't matter: the job is already saved.
  */
 @Component
-class WorkerWaker {
+public class WorkerWaker {
 
     private final RestClient client;
 

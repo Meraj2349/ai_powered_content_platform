@@ -1,5 +1,6 @@
 package com.example.skillmateai.generation;
 
+import com.example.skillmateai.MutableClock;
 import com.example.skillmateai.content.entities.CoursePathEntity;
 import com.example.skillmateai.content.entities.TopicEntity;
 import com.example.skillmateai.content.entities.UserCourseProgressEntity;
@@ -85,6 +86,7 @@ class CourseAssemblerTest {
         CoursePathEntity course = mongo.findById(courseId, CoursePathEntity.class);
         assertThat(course.getTitle()).isEqualTo("Python Learning Path");
         assertThat(course.getCreatorId()).isEqualTo("u1");
+        assertThat(course.getSubject()).isEqualTo("Python");
         assertThat(course.getCreatedBy()).isEqualTo("Ada");
         TopicEntity loops = mongo.findById(course.getTopics().get(1), TopicEntity.class);
         assertThat(loops.getName()).isEqualTo("The Loops");

@@ -6,8 +6,9 @@ import {
 import axios from "axios";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { CourseGrid } from "../../components/CourseCard";
 import { Card, ProgressBar } from "../../components/ui";
-import type { GenerationJob } from "../../services/api";
+import type { CourseSummary, GenerationJob } from "../../services/api";
 import { courseAPI, errorMessage } from "../../services/api";
 
 const POLL_INTERVAL_MS = 4000;
@@ -138,6 +139,7 @@ const GenerateForm: React.FC<{
   const [error, setError] = useState(initialError);
   // Lets the server recognise a repeated request, e.g. when its first answer got lost
   const [requestKey, setRequestKey] = useState(newRequestKey);
+  const [existing, setExisting] = useState<CourseSummary[]>([]);
 
   const difficultyOptions = [
     { value: "beginner", label: "Beginner", description: "New to the subject" },
@@ -158,6 +160,21 @@ const GenerateForm: React.FC<{
     setLoading(true);
     setError("");
 
+    const found = await courseAPI
+      .findExisting(formData.subject.trim(), formData.difficulty)
+      .then(({ data }) => data.coursePaths)
+      .catch(() => []); // only a suggestion, so carry on without it
+    if (found.length) {
+      setExisting(found);
+      setLoading(false);
+    } else {
+      await generate();
+    }
+  };
+
+  const generate = async () => {
+    setLoading(true);
+    setError("");
     try {
       const { data } = await courseAPI.generate(
         formData.subject.trim(),
@@ -175,6 +192,7 @@ const GenerateForm: React.FC<{
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     setRequestKey(newRequestKey());
+    setExisting([]);
     setFormData((prev) => ({
       ...prev,
       [e.target.name]: e.target.value,
@@ -323,7 +341,7 @@ const GenerateForm: React.FC<{
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  disabled={loading || !formData.subject.trim()}
+                  disabled={loading || existing.length > 0 || !formData.subject.trim()}
                   className="flex items-center px-8 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   {loading ? (
@@ -340,6 +358,21 @@ const GenerateForm: React.FC<{
                 </button>
               </div>
             </form>
+
+            {existing.length > 0 && (
+              <section aria-label="Existing courses" className="mt-8 border-t border-gray-200 pt-8">
+                <h2 className="text-xl font-semibold text-gray-900 mb-2">
+                  This course already exists
+                </h2>
+                <p className="text-gray-600 mb-6">
+                  Start right away with one of these, or wait for a new one.
+                </p>
+                <CourseGrid courses={existing} />
+                <button onClick={generate} disabled={loading} className="btn-secondary mt-6">
+                  Generate a new one anyway
+                </button>
+              </section>
+            )}
           </div>
         </div>
   );

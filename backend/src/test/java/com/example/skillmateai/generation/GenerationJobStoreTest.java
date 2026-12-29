@@ -1,5 +1,6 @@
 package com.example.skillmateai.generation;
 
+import com.example.skillmateai.MutableClock;
 import com.example.skillmateai.generation.domain.GenerationJob;
 import com.example.skillmateai.generation.domain.TopicResult;
 import com.example.skillmateai.generation.persistence.GenerationJobStore;

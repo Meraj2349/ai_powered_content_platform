@@ -1,4 +1,4 @@
-package com.example.skillmateai.generation;
+package com.example.skillmateai;
 
 import java.time.Clock;
 import java.time.Duration;

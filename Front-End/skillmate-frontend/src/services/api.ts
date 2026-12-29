@@ -239,6 +239,11 @@ export const courseAPI = {
     api.get<{ coursePaths: CourseSummary[] }>(`${COURSE}/search`, {
       params: { query },
     }),
+  /** Courses that already exist for exactly this subject and level. */
+  findExisting: (subject: string, difficulty: string) =>
+    api.get<{ coursePaths: CourseSummary[] }>(`${COURSE}/similar`, {
+      params: { subject, difficulty },
+    }),
   getById: (id: string) =>
     api.get<{ coursePath: Course; topics: Topic[] }>(`${COURSE}/${id}`),
   enroll: (coursePathId: string) =>

@@ -7,6 +7,7 @@ import { server } from "../../test/server";
 import { GenerateCoursePage } from "./GenerateCoursePage";
 
 const STATUS = "*/api/v1/content/course-path/generate/status/r1";
+const SIMILAR = "*/api/v1/content/course-path/similar";
 const GENERATE = "*/api/v1/content/course-path/generate";
 
 const job = (fields: Partial<GenerationJob>) =>
@@ -56,6 +57,7 @@ const submit = () => {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  server.use(http.get(SIMILAR, () => HttpResponse.json({ coursePaths: [] })));
 });
 
 it("starts a course, shows progress and opens the finished course", async () => {
@@ -149,4 +151,67 @@ it("repeats an unanswered request with the same key, and uses a new key for a ne
   expect(keys[0]).toBeTruthy();
   expect(keys[1]).toBe(keys[0]);
   expect(keys[2]).not.toBe(keys[0]);
+});
+
+const existing = { id: "c9", title: "Python Learning Path", targetLevel: "beginner", topicCount: 12, createdAt: 0 };
+
+/** Counts the courses that are started. */
+const countStarts = () => {
+  const starts: string[] = [];
+  server.use(
+    http.post(GENERATE, () => {
+      starts.push("r1");
+      return HttpResponse.json({ requestId: "r1" }, { status: 202 });
+    })
+  );
+  statusReplies(() => job({ status: "PENDING" }));
+  return starts;
+};
+
+it("offers an existing course before generating another one", async () => {
+  const starts = countStarts();
+  server.use(
+    http.get(SIMILAR, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      expect(params.get("subject")).toBe("Python");
+      expect(params.get("difficulty")).toBe("beginner");
+      return HttpResponse.json({ coursePaths: [existing] });
+    })
+  );
+  open();
+  submit();
+  await eventually("Python Learning Path");
+  expect(screen.getByRole("link", { name: /view course/i })).toHaveAttribute("href", "/courses/c9");
+  expect(starts).toHaveLength(0);
+});
+
+it("generates a new course anyway when asked, once", async () => {
+  const starts = countStarts();
+  server.use(http.get(SIMILAR, () => HttpResponse.json({ coursePaths: [existing] })));
+  open();
+  submit();
+  await eventually("Python Learning Path");
+  const anyway = screen.getByRole("button", { name: /generate a new one anyway/i });
+  fireEvent.click(anyway);
+  fireEvent.click(anyway);
+  await eventually("Planning the topics...");
+  expect(starts).toHaveLength(1);
+});
+
+it("forgets the offer when the subject changes", async () => {
+  server.use(http.get(SIMILAR, () => HttpResponse.json({ coursePaths: [existing] })));
+  open();
+  submit();
+  await eventually("Python Learning Path");
+  fireEvent.change(screen.getByPlaceholderText(/Python Programming/), { target: { value: "Java" } });
+  expect(screen.queryByText("Python Learning Path")).not.toBeInTheDocument();
+});
+
+it("still generates when looking for existing courses fails", async () => {
+  const starts = countStarts();
+  server.use(http.get(SIMILAR, () => new HttpResponse(null, { status: 500 })));
+  open();
+  submit();
+  await eventually("Planning the topics...");
+  expect(starts).toHaveLength(1);
 });

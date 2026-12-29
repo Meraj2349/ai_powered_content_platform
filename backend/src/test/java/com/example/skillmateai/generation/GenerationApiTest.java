@@ -1,29 +1,12 @@
 package com.example.skillmateai.generation;
 
-import com.example.skillmateai.user.entities.UserEntity;
-import com.example.skillmateai.user.repositories.UserRepository;
-import com.example.skillmateai.user.services.VerificationEmailService;
+import com.example.skillmateai.ApiTest;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.query.Query;
-import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -34,57 +17,23 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Generation from both sides: the learner's requests and the worker's. */
-@SpringBootTest
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
-class GenerationApiTest {
+class GenerationApiTest extends ApiTest {
 
-    private static final String COURSE = "/api/v1/content/course-path";
     private static final String WORKER = "/internal/generation";
-    private static final String KEY = "test-analyzer-key";
 
-    @TestConfiguration
-    static class ClockConfiguration {
-        @Bean
-        @Primary
-        MutableClock testClock() {
-            return new MutableClock();
-        }
-    }
-
-    @Autowired MockMvc mvc;
-    @Autowired ObjectMapper json;
-    @Autowired MongoTemplate mongo;
-    @Autowired UserRepository users;
-    @Autowired MutableClock clock;
     @Autowired GenerationService generation;
-    @MockitoBean VerificationEmailService emails;
-    @MockitoBean WorkerWaker waker;
-    private String token;
 
-    @BeforeEach
-    void setUp() throws Exception {
-        clock.reset();
-        mongo.getCollectionNames().forEach(name -> mongo.remove(new Query(), name));
-        token = verifiedUser("ada@example.com");
+    /** Sends a message to the generation endpoints. */
+    @Override
+    protected JsonNode work(String path, Object body, int status) throws Exception {
+        return super.work("generation/" + path, body, status);
     }
 
-    private JsonNode send(MockHttpServletRequestBuilder request, Object body, int status) throws Exception {
-        if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
-        String answer = mvc.perform(request).andExpect(status().is(status)).andReturn().getResponse().getContentAsString();
-        return answer.isEmpty() ? json.nullNode() : json.readTree(answer);
-    }
-
-    private String verifiedUser(String email) throws Exception {
-        String jwt = send(post("/api/v1/auth/signup"),
-                Map.of("email", email, "password", "password123", "firstName", "Ada"), 200).get("jwt").asText();
-        UserEntity user = users.findByEmail(email).orElseThrow();
-        user.setVerified(true);
-        users.save(user);
-        return jwt;
+    @Override
+    protected ObjectNode example(String name) throws Exception {
+        return super.example("generation/" + name);
     }
 
     private JsonNode generate(String jwt, String key, int status) throws Exception {
@@ -99,14 +48,6 @@ class GenerationApiTest {
 
     private JsonNode job(String id) throws Exception {
         return send(get(COURSE + "/generate/status/" + id).header("Authorization", "Bearer " + token), null, 200).get("job");
-    }
-
-    private JsonNode work(String path, Object body, int status) throws Exception {
-        return send(post(WORKER + "/" + path).header("X-API-Key", KEY), body, status);
-    }
-
-    private ObjectNode example(String name) throws Exception {
-        return (ObjectNode) json.readTree(Files.readString(Path.of("../contracts/generation", name + ".json")));
     }
 
     private void saveTopics(String id, int attempt, int withVideo, int without) throws Exception {

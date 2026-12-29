@@ -112,6 +112,17 @@ public class CoursePathController {
     }
 
 
+    /** Courses to offer before generating another one for the same subject and level. */
+    @GetMapping("/similar")
+    public ResponseEntity<Map<String,Object>> getExistingCoursePaths(@RequestParam String subject, @RequestParam String difficulty){
+        ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
+        if (verificationResult != null) {
+            return verificationResult;
+        }
+        List<Map<String,Object>> existing = createContentResponseUtil.createCoursePathSearchResultList(coursePathService.findExisting(subject, difficulty));
+        return ResponseEntity.ok(createContentResponseUtil.withData(true, "Existing courses fetched", "coursePaths", existing));
+    }
+
     @PostMapping("/review")
     public ResponseEntity<Map<String,Object>> addReview(@RequestBody AddReviewRequest request){
         try {

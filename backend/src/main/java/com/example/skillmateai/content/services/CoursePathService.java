@@ -13,17 +13,22 @@ import com.example.skillmateai.user.repositories.UserRepository;
 import com.example.skillmateai.user.utilities.GetAuthenticatedUserUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class CoursePathService {
+
+    private static final int MAX_EXISTING_COURSES = 3;
 
     private final CoursePathRepository coursePathRepository;
     private final UserCourseProgressRepository userCourseProgressRepository;
@@ -238,6 +243,19 @@ public class CoursePathService {
             log.error("Unexpected error fetching course path by ID: {}", e.getMessage(), e);
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Internal error fetching course path");
         }
+    }
+
+    /** The best-rated courses for the same subject and level, ignoring case and spacing. */
+    public List<CoursePathEntity> findExisting(String subject, String level){
+        if(subject.isBlank() || level.isBlank()){
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Subject and difficulty are required");
+        }
+        return coursePathRepository.findBySubjectAndLevel(exactly(subject), exactly(subject + " Learning Path"), exactly(level),
+                Sort.by(Sort.Order.desc("averageRating"), Sort.Order.desc("createdAt")), Limit.of(MAX_EXISTING_COURSES));
+    }
+
+    private static String exactly(String text){
+        return Arrays.stream(text.trim().split("\\s+")).map(Pattern::quote).collect(Collectors.joining("\\s+", "^\\s*", "\\s*$"));
     }
 
     /** Topics of a course path, in course order. */

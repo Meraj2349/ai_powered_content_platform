@@ -103,6 +103,7 @@ class CourseAssembler {
                 .id("course-" + job.getId())
                 .creatorId(creator.getId())
                 .createdBy(creator.getFirstName())
+                .subject(job.getSubject())
                 .title(job.getSubject() + " Learning Path")
                 .description("A step-by-step learning path for mastering %s at %s level."
                         .formatted(job.getSubject(), job.getDifficulty()))

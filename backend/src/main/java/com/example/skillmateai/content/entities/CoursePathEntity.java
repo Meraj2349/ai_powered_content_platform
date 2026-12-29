@@ -20,6 +20,7 @@ public class CoursePathEntity {
     private String id;
 
     private String creatorId;
+    private String subject; // missing on older courses, whose title has it
     private String title;
     private String description;
     private String targetLevel;// e.g. Beginner, Intermediate, Advanced
