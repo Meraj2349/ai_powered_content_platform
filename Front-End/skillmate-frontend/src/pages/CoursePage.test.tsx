@@ -89,3 +89,18 @@ it("says so when no video works any more", async () => {
   await open({ ...loops, videoId: null, videoIds: [] });
   expect(screen.getByText(/no video is available/i)).toBeInTheDocument();
 });
+
+it("shows why a video was chosen only while that video is shown", async () => {
+  server.use(http.put(`${COURSE}/progress/p1/topics/t1/video`, () => HttpResponse.json({})));
+  await open({ ...loops, videoReason: "Short and clear" });
+  expect(screen.getByText("Why this video:")).toBeInTheDocument();
+  expect(screen.getByText(/Short and clear/)).toBeInTheDocument();
+  await userEvent.click(another()!);
+  await expect.poll(() => screen.queryByText(/Short and clear/)).toBeNull();
+});
+
+it("shows older courses as before", async () => {
+  await open({ ...loops, description: "Learn about Loops - Short and clear" });
+  expect(screen.getByText("Learn about Loops - Short and clear")).toBeInTheDocument();
+  expect(screen.queryByText("Why this video:")).toBeNull();
+});

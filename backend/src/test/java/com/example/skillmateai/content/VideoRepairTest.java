@@ -76,7 +76,8 @@ class VideoRepairTest extends ApiTest {
 
         assertThat(shown().get("videoId").asText()).isEqualTo(B);
         assertThat(shown().get("videoIds")).hasSize(2);
-        assertThat(shown().get("description").asText()).contains("Clear explanation");
+        assertThat(shown().get("videoReason").asText()).isEqualTo("Clear explanation");
+        assertThat(shown().get("description").isNull()).isTrue(); // described the old video
         assertThat(shown().at("/videoInfo/startTime").isMissingNode() || shown().at("/videoInfo/startTime").isNull()).isTrue();
         JsonNode progress = send(get(COURSE + "/progress/c1").header("Authorization", "Bearer " + token), null, 200).get("progress");
         assertThat(progress.at("/progress/0/covered").asBoolean()).isTrue();

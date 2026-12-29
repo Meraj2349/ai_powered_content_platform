@@ -91,12 +91,11 @@ public class VideoRepairs {
             mongo.updateFirst(byTopic(topicId), Update.update("notBefore", in(RETRY)), VideoRepair.class);
             return;
         }
-        TopicEntity topic = topics.findById(topicId).orElse(null);
-        if (topic == null || !mongo.exists(byTopic(topicId), VideoRepair.class)) {
+        if (!topics.existsById(topicId) || !mongo.exists(byTopic(topicId), VideoRepair.class)) {
             return; // deleted, or already saved
         }
         videos.registerPlayable(Stream.concat(Stream.of(videoId), alternatives.stream()).toList());
-        topics.replaceVideo(topicId, VideoInfo.of(videoId), alternatives, TopicEntity.describe(topic.getName(), reason));
+        topics.replaceVideo(topicId, VideoInfo.of(videoId), alternatives, reason);
         mongo.remove(byTopic(topicId), VideoRepair.class);
     }
 

@@ -26,14 +26,11 @@ public class TopicEntity {
     private String name;
     private String description;
     private VideoInfo videoInfo;
+    private String videoReason; // why videoInfo was chosen; older topics have it in their description
     private List<String> alternativeVideoIds; // used when the main video is gone or the learner prefers another
     private List<String> prerequisites; // could be list of topic IDs
     private Integer estimatedTimeMin;
     private List<String> tags;
-
-    public static String describe(String name, String reasonForVideo) {
-        return "Learn about " + name + " - " + reasonForVideo;
-    }
 
     /** All videos for this topic, the main one first. */
     @JsonIgnore

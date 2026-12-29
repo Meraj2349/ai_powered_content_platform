@@ -196,6 +196,7 @@ const TopicView: React.FC<{
   busy: boolean;
 }> = ({ topic, covered, onToggle, onTryAnother, busy }) => {
   const embedUrl = youtubeEmbedUrl(topic);
+  const isMainVideo = !!topic.videoId && !!topic.videoInfo?.youtubeUrl?.includes(topic.videoId);
   return (
     <Card title={topic.name}>
       {embedUrl ? (
@@ -210,8 +211,13 @@ const TopicView: React.FC<{
       ) : (
         <p className="text-gray-500 mb-4">No video is available for this topic.</p>
       )}
-      {topic.videoInfo?.title && topic.videoInfo.youtubeUrl?.includes(topic.videoId ?? " ") && (
+      {isMainVideo && topic.videoInfo?.title && (
         <p className="font-medium text-gray-900">{topic.videoInfo.title}</p>
+      )}
+      {isMainVideo && topic.videoReason && (
+        <p className="text-gray-600 mt-1">
+          <span className="font-medium">Why this video:</span> {topic.videoReason}
+        </p>
       )}
       <p className="text-gray-600 mt-1 mb-4">{topic.description}</p>
       <div className="flex flex-wrap items-center gap-2">

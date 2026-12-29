@@ -99,7 +99,8 @@ class CourseAssemblerTest {
         assertThat(videos().claimDue()).containsExactlyInAnyOrder("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc");
         TopicEntity loops = mongo.findById(course.getTopics().get(1), TopicEntity.class);
         assertThat(loops.getName()).isEqualTo("The Loops");
-        assertThat(loops.getDescription()).contains("Short");
+        assertThat(loops.getVideoReason()).isEqualTo("Short");
+        assertThat(loops.getDescription()).isNull(); // would only repeat the name
         assertThat(loops.getPrerequisites()).containsExactly(course.getTopics().get(0));
         assertThat(loops.getTags()).containsExactly("loops");
         assertThat(loops.getVideoInfo().getYoutubeUrl()).isEqualTo("https://www.youtube.com/watch?v=bbbbbbbbbbb");

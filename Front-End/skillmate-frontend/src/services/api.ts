@@ -132,6 +132,8 @@ export interface Topic {
     startTime?: number;
     endTime?: number;
   } | null;
+  /** Why the main video was chosen; missing in older courses. */
+  videoReason?: string | null;
   /** The video to play for this learner; null if none works any more. */
   videoId: string | null;
   /** The videos the learner can choose from. */

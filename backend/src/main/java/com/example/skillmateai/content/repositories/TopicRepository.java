@@ -14,7 +14,8 @@ public interface TopicRepository extends MongoRepository<TopicEntity, String> {
     List<TopicEntity> findByPrerequisitesContaining(String prerequisiteId);
     List<TopicEntity> findByNameContainingIgnoreCase(String name);
 
+    /** Drops the description, which describes the old video in older topics. */
     @Query("{'_id': ?0}")
-    @Update("{'$set': {'videoInfo': ?1, 'alternativeVideoIds': ?2, 'description': ?3}}")
-    void replaceVideo(String id, VideoInfo video, List<String> alternativeVideoIds, String description);
+    @Update("{'$set': {'videoInfo': ?1, 'alternativeVideoIds': ?2, 'videoReason': ?3}, '$unset': {'description': ''}}")
+    void replaceVideo(String id, VideoInfo video, List<String> alternativeVideoIds, String reason);
 }
