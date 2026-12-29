@@ -65,3 +65,23 @@ jobs:
           python-version: "3.11"
       - run: pip install -r requirements-dev.txt
       - run: pytest
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start the app with made-up courses
+        run: |
+          for name in JWT_KEY REFRESH_TOKEN_KEY ANALYZER_API_KEY; do echo "$name=$(openssl rand -hex 32)"; done > .env
+          docker compose -f docker-compose.yml -f e2e/compose.yml up -d --build
+      - working-directory: e2e
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+          curl --retry 60 --retry-delay 2 --retry-all-errors -sf http://localhost:8080/api/v1/public/health-check
+          npm test
+      - if: failure()
+        run: docker compose logs --tail 200

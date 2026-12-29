@@ -1,0 +1,6 @@
+# Used with ../docker-compose.yml: made-up courses, so no keys are needed
+services:
+  analyzer:
+    environment:
+      GENERATION_PROVIDER: fake
+      FAKE_DELAY_SECONDS: 3

@@ -56,7 +56,6 @@ class Worker:
         try:
             with self._keep_claim(job):
                 self._generate(job)
-            print(f"✅ Job {job.id} finished")
         except JobLost:
             print(f"⚠️ Job {job.id} now belongs to another attempt or was deleted")
         except ApiUnavailable as e:
@@ -75,6 +74,7 @@ class Worker:
                 videos = self._search.search(f"{job.subject} {topic}")
                 self._api.save_topic(job, position, choose_video(topic, job.subject, job.level, videos, self._model))
             self._api.complete(job)
+            print(f"✅ Job {job.id} finished")
         except QuotaExhausted:
             until = next_quota_reset(self._now())
             print(f"⏳ Out of video searches, job {job.id} continues at {until}")

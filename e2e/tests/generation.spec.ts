@@ -1,0 +1,86 @@
+import { expect, type Page, test } from "@playwright/test";
+import { execSync } from "node:child_process";
+
+const MAIL_URL = process.env.MAIL_URL ?? "http://localhost:8025";
+const COMPOSE = "docker compose -f ../docker-compose.yml -f compose.yml";
+const KILL_WORKER = process.env.KILL_WORKER ?? `${COMPOSE} kill analyzer`;
+const START_WORKER = process.env.START_WORKER ?? `${COMPOSE} up -d analyzer`;
+
+const verificationCode = async (page: Page, email: string) => {
+  let code: string | undefined;
+  await expect(async () => {
+    const found = await (await page.request.get(`${MAIL_URL}/api/v1/search?query=to:${email}`)).json();
+    const mail = await (await page.request.get(`${MAIL_URL}/api/v1/message/${found.messages[0].ID}`)).json();
+    code = mail.HTML.match(/class="verification-code">([^<]+)</)[1];
+  }).toPass({ timeout: 20_000 });
+  return code!.trim();
+};
+
+const signUp = async (page: Page) => {
+  const email = `learner-${Date.now()}@example.com`;
+  await page.goto("/signup");
+  await page.getByLabel("First name").fill("Ada");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel(/^Password/).fill("password123");
+  await page.getByLabel("Confirm password").fill("password123");
+  await page.locator("form button[type=submit]").click();
+  await page.waitForURL((url) => url.pathname !== "/signup");
+  await page.goto("/verify-email");
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await page.getByLabel("Verification code").fill(await verificationCode(page, email));
+  await page.locator("form button[type=submit]").click();
+  await page.waitForURL("**/dashboard");
+};
+
+const generate = async (page: Page, subject: string) => {
+  await page.goto("/generate");
+  await page.locator("#subject").fill(subject);
+  await page.locator("form button[type=submit]").click();
+};
+
+const expectFiveTopicCourse = async (page: Page, subject: string) => {
+  await page.waitForURL("**/courses/course-*", { timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: `${subject} Learning Path` })).toBeVisible();
+  for (let part = 1; part <= 5; part++) {
+    await expect(page.getByRole("button", { name: `${subject} part ${part}` })).toBeVisible();
+  }
+};
+
+const courseCount = async (page: Page) => {
+  const token = await page.evaluate(() => localStorage.getItem("token"));
+  const response = await page.request.get("/api/v1/content/course-path/mine", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return (await response.json()).userCoursePaths.createdCoursePaths.length;
+};
+
+test("a new learner signs up and generates a course", async ({ page }) => {
+  await signUp(page);
+  await generate(page, "Python");
+  await expect(page.getByText(/[1-4] of 5 done/)).toBeVisible();
+  await expectFiveTopicCourse(page, "Python");
+  await expect(page.locator('iframe[src*="youtube-nocookie.com/embed/"]')).toBeVisible();
+});
+
+test("a failed generation is explained and can be tried again", async ({ page }) => {
+  await signUp(page);
+  await generate(page, "fail this one");
+  await expect(page.getByText(/could not be generated/)).toBeVisible();
+  await generate(page, "Cooking");
+  await expectFiveTopicCourse(page, "Cooking");
+});
+
+test("a course survives the worker being killed", async ({ page }) => {
+  test.setTimeout(300_000); // the dead worker's claim has to run out first
+  await signUp(page);
+  await generate(page, "Chess");
+  await expect(page.getByText(/[23] of 5 done/)).toBeVisible(); // checked every 4 seconds, so either may be seen
+  execSync(KILL_WORKER, { stdio: "inherit" });
+  execSync(START_WORKER, { stdio: "inherit" });
+
+  await page.reload();
+  await expect(page.getByText(/[2-5] of 5 done/)).toBeVisible();
+  await page.waitForURL("**/courses/course-*", { timeout: 200_000 });
+  await expectFiveTopicCourse(page, "Chess");
+  expect(await courseCount(page)).toBe(1);
+});

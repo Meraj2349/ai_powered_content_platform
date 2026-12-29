@@ -14,15 +14,18 @@ services:
     ports:
       - "127.0.0.1:8025:8025"
 
+  # Asks the app for courses to generate. It has no access to the database.
   analyzer:
     build: ./ai-analyzer
-    env_file: .env
     environment:
-      APP_ENV: development
-      MONGODB_HOST: mongo
+      API_BASE_URL: http://app:8080
+      ANALYZER_API_KEY: ${ANALYZER_API_KEY:?set it in .env}
+      GENERATION_PROVIDER:
+      GEMINI_API_KEY:
+      GEMINI_MODEL:
+      YOUTUBE_API_KEY:
     depends_on:
-      mongo:
-        condition: service_healthy
+      - app
 
   app:
     build: .
