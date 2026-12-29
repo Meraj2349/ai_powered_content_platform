@@ -22,7 +22,6 @@ def debug_youtube_data_structure():
         'extract_flat': True,  # Only get basic info, don't process formats
         'skip_download': True,
         'ignoreerrors': True,  # Continue on errors
-        'no_check_certificate': True,  # Bypass SSL issues
         
         # Anti-detection measures
         'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',

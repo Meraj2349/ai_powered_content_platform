@@ -1,18 +1,23 @@
 import {
   AcademicCapIcon,
   ArrowRightOnRectangleIcon,
+  Bars3Icon,
   CogIcon,
   HomeIcon,
+  MagnifyingGlassIcon,
+  ShieldCheckIcon,
+  SparklesIcon,
   UserIcon,
 } from "@heroicons/react/24/outline";
-import React from "react";
+import React, { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useAuth } from "../contexts/AuthContext";
+import { useAuth } from "../contexts/useAuth";
 
 export const Navigation: React.FC = () => {
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const handleLogout = () => {
     logout();
@@ -22,9 +27,13 @@ export const Navigation: React.FC = () => {
   const navItems = [
     { path: "/dashboard", label: "Dashboard", icon: HomeIcon },
     { path: "/courses", label: "My Courses", icon: AcademicCapIcon },
-    { path: "/generate", label: "Generate Course", icon: AcademicCapIcon },
+    { path: "/explore", label: "Explore", icon: MagnifyingGlassIcon },
+    { path: "/generate", label: "Generate", icon: SparklesIcon },
     { path: "/profile", label: "Profile", icon: UserIcon },
     { path: "/settings", label: "Settings", icon: CogIcon },
+    ...(user?.roles.includes("ADMIN")
+      ? [{ path: "/admin", label: "Admin", icon: ShieldCheckIcon }]
+      : []),
   ];
 
   const isActive = (path: string) => location.pathname === path;
@@ -39,7 +48,7 @@ export const Navigation: React.FC = () => {
             </Link>
           </div>
 
-          <div className="hidden md:flex items-center space-x-8">
+          <div className="hidden lg:flex items-center space-x-2">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
@@ -60,7 +69,7 @@ export const Navigation: React.FC = () => {
           </div>
 
           <div className="flex items-center space-x-4">
-            <span className="text-sm text-gray-700">
+            <span className="hidden sm:inline text-sm text-gray-700">
               Hello, {user?.firstName}
             </span>
             <button
@@ -70,12 +79,20 @@ export const Navigation: React.FC = () => {
               <ArrowRightOnRectangleIcon className="h-4 w-4" />
               <span>Logout</span>
             </button>
+            <button
+              onClick={() => setMenuOpen((open) => !open)}
+              aria-label="Toggle menu"
+              aria-expanded={menuOpen}
+              className="lg:hidden p-2 rounded-md text-gray-700 hover:bg-gray-50"
+            >
+              <Bars3Icon className="h-6 w-6" />
+            </button>
           </div>
         </div>
       </div>
 
       {/* Mobile menu */}
-      <div className="md:hidden">
+      <div className={menuOpen ? "lg:hidden" : "hidden"}>
         <div className="px-2 pt-2 pb-3 space-y-1 sm:px-3 border-t border-gray-200">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -83,6 +100,7 @@ export const Navigation: React.FC = () => {
               <Link
                 key={item.path}
                 to={item.path}
+                onClick={() => setMenuOpen(false)}
                 className={`flex items-center space-x-2 px-3 py-2 rounded-md text-base font-medium transition-colors ${
                   isActive(item.path)
                     ? "text-blue-600 bg-blue-50"

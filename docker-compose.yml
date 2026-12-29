@@ -1,0 +1,41 @@
+# Local stack. App: http://localhost:8080, caught emails: http://localhost:8025
+services:
+  mongo:
+    image: mongo:8
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      retries: 12
+
+  mail:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:8025:8025"
+
+  analyzer:
+    build: ./ai-analyzer
+    env_file: .env
+    environment:
+      APP_ENV: development
+      MONGODB_HOST: mongo
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  app:
+    build: .
+    env_file: .env
+    environment:
+      MONGODB_HOST: mongo
+      MAIL_HOST: mail
+      AI_ANALYZER_BASE_URL: http://analyzer:8000
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+volumes:
+  mongo-data:

@@ -11,6 +11,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -31,8 +32,15 @@ public class IpRateLimitFilter extends OncePerRequestFilter {
 
     private final ConcurrentHashMap<String, Bucket> ipBuckets = new ConcurrentHashMap<>();
 
-    private Bucket createNewBucket() {
-        Bandwidth limit = Bandwidth.classic(30, Refill.intervally(30, Duration.ofMinutes(1)));
+    @Value("${app.rate-limit.requests-per-minute:120}")
+    private int requestsPerMinute;
+
+    // Stricter, since these endpoints check passwords and one-time codes
+    @Value("${app.rate-limit.auth-requests-per-minute:30}")
+    private int authRequestsPerMinute;
+
+    private Bucket createNewBucket(int limitPerMinute) {
+        Bandwidth limit = Bandwidth.classic(limitPerMinute, Refill.intervally(limitPerMinute, Duration.ofMinutes(1)));
         return Bucket4j.builder().addLimit(limit).build();
     }
 
@@ -45,12 +53,15 @@ public class IpRateLimitFilter extends OncePerRequestFilter {
 
         if (path.startsWith("/api/")) {
             String ip = getClientIP(request);
-            Bucket bucket = ipBuckets.computeIfAbsent(ip, k -> createNewBucket());
+            boolean isAuth = path.startsWith("/api/v1/auth/");
+            Bucket bucket = ipBuckets.computeIfAbsent((isAuth ? "auth:" : "api:") + ip,
+                    k -> createNewBucket(isAuth ? authRequestsPerMinute : requestsPerMinute));
 
             if (bucket.tryConsume(1)) {
                 filterChain.doFilter(request, response);
             } else {
                 response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+                response.setContentType("application/json");
 
                 Map<String, Object> errorBody = createResponseUtil.createResponseBody(false, "Too many requests from your IP. Try again later");
                 response.getWriter().write(objectMapper.writeValueAsString(errorBody));

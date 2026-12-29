@@ -3,19 +3,129 @@ import {
   InformationCircleIcon,
   SparklesIcon,
 } from "@heroicons/react/24/outline";
-import React, { useState } from "react";
+import axios from "axios";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Navigation } from "../components/Navigation";
-import { coursePathAPI } from "../services/api";
+import { Card, ProgressBar } from "../components/ui";
+import type { GenerationJob } from "../services/api";
+import { courseAPI, errorMessage } from "../services/api";
 
+const POLL_INTERVAL_MS = 4000;
+const STORAGE_KEY = "generationRequest";
+
+/** Remembers the running request, so leaving or reloading the page doesn't lose it. */
 export const GenerateCoursePage: React.FC = () => {
+  const navigate = useNavigate();
+  const [requestId, setRequestId] = useState(() =>
+    localStorage.getItem(STORAGE_KEY)
+  );
+  const [error, setError] = useState("");
+
+  if (!requestId) {
+    return (
+      <GenerateForm
+        initialError={error}
+        onStarted={(id) => {
+          localStorage.setItem(STORAGE_KEY, id);
+          setError("");
+          setRequestId(id);
+        }}
+      />
+    );
+  }
+  return (
+    <GenerationProgress
+      requestId={requestId}
+      onCompleted={(courseId) => {
+        localStorage.removeItem(STORAGE_KEY);
+        navigate(`/courses/${courseId}`, { replace: true });
+      }}
+      onFailed={(message) => {
+        localStorage.removeItem(STORAGE_KEY);
+        setError(message);
+        setRequestId(null);
+      }}
+    />
+  );
+};
+
+const GenerationProgress: React.FC<{
+  requestId: string;
+  onCompleted: (courseId: string) => void;
+  onFailed: (message: string) => void;
+}> = ({ requestId, onCompleted, onFailed }) => {
+  const [job, setJob] = useState<GenerationJob | null>(null);
+  const [polls, setPolls] = useState(0);
+
+  // Each run schedules exactly one status check; finishing it triggers the next
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(
+      async () => {
+        try {
+          const { data } = await courseAPI.getGenerationStatus(requestId);
+          if (!active) return;
+          if (data.job.status === "COMPLETED" && data.job.coursePathId) {
+            onCompleted(data.job.coursePathId);
+            return;
+          }
+          if (data.job.status === "FAILED") {
+            onFailed(data.job.error || "Course generation failed");
+            return;
+          }
+          setJob(data.job);
+        } catch (err) {
+          if (!active) return;
+          if (axios.isAxiosError(err) && err.response?.status === 404) {
+            onFailed("This generation request no longer exists");
+            return;
+          }
+          // Anything else is likely temporary: keep polling
+        }
+        setPolls((count) => count + 1);
+      },
+      polls === 0 ? 0 : POLL_INTERVAL_MS
+    );
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+    // The callbacks change on every render and must not restart the timer
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestId, polls]);
+
+  const percent = job?.totalTopics
+    ? Math.round((100 * (job.completedTopics ?? 0)) / job.totalTopics)
+    : 0;
+
+  return (
+    <div className="max-w-2xl mx-auto">
+      <Card title={job ? `Creating your ${job.subject} course` : "Creating your course"}>
+        <p className="text-gray-600 mb-6">
+          {job?.totalTopics
+            ? `Finding the best video for each topic: ${job.completedTopics} of ${job.totalTopics} done.`
+            : "Planning the topics..."}
+        </p>
+        <ProgressBar value={percent} label="Generation progress" />
+        <p className="text-sm text-gray-500 mt-6">
+          This can take several minutes. You can leave this page; the course will
+          appear under My Courses when it's ready.
+        </p>
+      </Card>
+    </div>
+  );
+};
+
+const GenerateForm: React.FC<{
+  initialError: string;
+  onStarted: (requestId: string) => void;
+}> = ({ initialError, onStarted }) => {
   const [formData, setFormData] = useState({
     subject: "",
     difficulty: "beginner",
   });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const navigate = useNavigate();
+  const [error, setError] = useState(initialError);
 
   const difficultyOptions = [
     { value: "beginner", label: "Beginner", description: "New to the subject" },
@@ -37,26 +147,19 @@ export const GenerateCoursePage: React.FC = () => {
     setError("");
 
     try {
-      const response = await coursePathAPI.generate(formData);
-
-      if (response.data.success) {
-        const coursePathId = response.data.data.id;
-        navigate(`/courses/${coursePathId}`);
-      } else {
-        setError(response.data.message || "Failed to generate course path");
-      }
-    } catch (err: any) {
-      setError(
-        err.response?.data?.message ||
-          "An error occurred while generating the course path"
+      const { data } = await courseAPI.generate(
+        formData.subject.trim(),
+        formData.difficulty
       );
-    } finally {
+      onStarted(data.requestId);
+    } catch (err) {
+      setError(errorMessage(err, "Failed to start generating the course"));
       setLoading(false);
     }
   };
 
   const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+    e: React.ChangeEvent<HTMLInputElement>
   ) => {
     setFormData((prev) => ({
       ...prev,
@@ -65,10 +168,7 @@ export const GenerateCoursePage: React.FC = () => {
   };
 
   return (
-    <>
-      <Navigation />
-      <div className="min-h-screen bg-gray-50">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="max-w-4xl mx-auto">
           <div className="bg-white rounded-lg shadow-lg p-8">
             {/* Header */}
             <div className="text-center mb-8">
@@ -112,6 +212,7 @@ export const GenerateCoursePage: React.FC = () => {
                   name="subject"
                   type="text"
                   required
+                  maxLength={200}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg text-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   placeholder="e.g., React.js, Data Science, Digital Marketing, Python Programming..."
                   value={formData.subject}
@@ -214,7 +315,7 @@ export const GenerateCoursePage: React.FC = () => {
                   {loading ? (
                     <>
                       <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-                      Generating Course Path...
+                      Starting...
                     </>
                   ) : (
                     <>
@@ -227,7 +328,5 @@ export const GenerateCoursePage: React.FC = () => {
             </form>
           </div>
         </div>
-      </div>
-    </>
   );
 };

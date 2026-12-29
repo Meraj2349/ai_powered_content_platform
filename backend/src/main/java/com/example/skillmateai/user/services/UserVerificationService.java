@@ -32,8 +32,10 @@ public class UserVerificationService {
     private CreateResponseUtil createResponseUtil;
 
     public UserVerificationEntity createUserVerificationEntity(String userEmail){
-        UserVerificationEntity userVerificationEntity =
-                new UserVerificationEntity(GenerateAndValidateStringUtil.generateUniqueString(), userEmail, "", System.currentTimeMillis());
+        // userEmail is unique: reuse a record left behind by a previous account
+        UserVerificationEntity userVerificationEntity = userVerificationRepository.findByUserEmail(userEmail)
+                .orElseGet(() -> new UserVerificationEntity(GenerateAndValidateStringUtil.generateUniqueString(), userEmail, "", System.currentTimeMillis()));
+        userVerificationEntity.setVerificationCode("");
 
         return userVerificationRepository.save(userVerificationEntity);
     }

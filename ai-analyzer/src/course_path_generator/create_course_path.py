@@ -1,12 +1,10 @@
-import os
 import json
+import re
 import uuid
-from typing import List, Dict, Any
-from dotenv import load_dotenv
-import google.generativeai as genai
+from typing import List, Dict, Any, Optional
 
-# Load environment variables
-load_dotenv()
+from src.course_path_generator.gemini_client import GeminiError, generate_text
+
 
 def create_course_path(videos_data: List[Dict[str, Any]], subject: str, difficulty_level: str) -> Dict[str, Any]:
 
@@ -38,7 +36,8 @@ def create_course_path(videos_data: List[Dict[str, Any]], subject: str, difficul
             if best_video_analysis:
                 # Create topic structure
                 topic_structure = create_topic_structure(
-                    topic_name, best_video_analysis, i
+                    topic_name, best_video_analysis,
+                    analyzed_topics[-1]['id'] if analyzed_topics else None
                 )
                 analyzed_topics.append(topic_structure)
                 print(f"  ✅ Successfully analyzed '{topic_name}'")
@@ -69,104 +68,15 @@ def create_course_path(videos_data: List[Dict[str, Any]], subject: str, difficul
     return course_path
 
 
-def analyze_topic_videos_with_gemini(model, topic_name: str, videos: List[Dict], subject: str, difficulty_level: str) -> Dict[str, Any]:
-
-    
-    # Prepare video information for Gemini
-    videos_info = []
-    for i, video in enumerate(videos, 1):
-        video_info = f"""
-Video {i}:
-Title: {video.get('title', 'N/A')}
-URL: {video.get('url', 'N/A')}
-Description: {video.get('description', 'N/A')}
-Subtitles: {video.get('subtitles', 'N/A')}
-Views: {video.get('view_count', 0):,}
-Likes: {video.get('like_count', 0):,}
-Duration: {video.get('duration', 0)} seconds
-Channel: {video.get('channel', 'N/A')}
-"""
-        videos_info.append(video_info)
-    
-    # Create comprehensive prompt for Gemini
-    prompt = f"""You are an expert educational content curator. Analyze these 5 YouTube videos for the topic "{topic_name}" in the subject "{subject}" at {difficulty_level} level.
-
-TASK: Select the BEST video and provide specific start/end times for the most relevant content.
-
-ANALYSIS CRITERIA (in priority order):
-1. PRIMARY: Content quality based on subtitles - analyze if the spoken content matches the topic and difficulty level
-2. SECONDARY: Video metrics (views, likes) as supporting indicators
-3. Look for timestamp information in descriptions to identify relevant segments
-4. Ensure content is appropriate for {difficulty_level} learners
-
-VIDEOS TO ANALYZE:
-{chr(10).join(videos_info)}
-
-INSTRUCTIONS:
-- Analyze the subtitle content to determine which video has the highest quality explanation for "{topic_name}"
-- Look for timestamps in descriptions that indicate relevant sections
-- If no specific timestamps are mentioned, analyze the entire video duration
-- Consider the {difficulty_level} level - content should not be too basic or too advanced
-- Focus on educational value over popularity metrics
-
-REQUIRED OUTPUT FORMAT (JSON only, no other text):
-{{
-  "selectedVideo": {{
-    "videoNumber": 1,
-    "youtubeUrl": "https://www.youtube.com/watch?v=...",
-    "title": "Video Title",
-    "reason": "Why this video was selected (max 200 chars)",
-    "startTimeMs": 0,
-    "endTimeMs": 300000,
-    "contentQuality": "high|medium|low",
-    "relevanceScore": 95
-  }}
-}}
-
-Respond with ONLY the JSON object, no additional text."""
-
-    try:
-        # Call Gemini API
-        response = model.generate_content(prompt)
-        response_text = response.text.strip()
-        
-        # Parse JSON response
-        if response_text.startswith('```json'):
-            response_text = response_text[7:-3].strip()
-        elif response_text.startswith('```'):
-            response_text = response_text[3:-3].strip()
-        
-        analysis_result = json.loads(response_text)
-        return analysis_result
-        
-    except json.JSONDecodeError as e:
-        print(f"    Error parsing Gemini response as JSON: {e}")
-        print(f"    Raw response: {response_text[:200]}...")
-        return None
-    except Exception as e:
-        print(f"    Error calling Gemini API: {e}")
-        return None
-
-
 def analyze_topic_videos_with_gemini_fallback(topic_name: str, videos: List[Dict], subject: str, difficulty_level: str) -> Dict[str, Any]:
-    """Analyze topic videos with Gemini API using fallback system for ANY error"""
-    
-    # List of all available API keys (now supporting 5 keys)
-    api_keys = [
-        os.getenv('GEMINI_API_KEY'),
-        os.getenv('GEMINI_API_KEY2'), 
-        os.getenv('GEMINI_API_KEY3'),
-        os.getenv('GEMINI_API_KEY4'),
-        os.getenv('GEMINI_API_KEY5')
-    ]
-    
-    # Filter out None values
-    api_keys = [key for key in api_keys if key]
-    
-    if not api_keys:
-        print("    ❌ No Gemini API keys found in environment variables")
+    """Pick the best video for a topic.
+
+    Falls back to the top search result when Gemini is unavailable or returns
+    something unusable, so one bad answer doesn't drop a topic from the course.
+    """
+    if not videos:
         return None
-    
+
     # Prepare video information for Gemini
     videos_info = []
     for i, video in enumerate(videos, 1):
@@ -176,15 +86,15 @@ Title: {video.get('title', 'N/A')}
 URL: {video.get('url', 'N/A')}
 Description: {video.get('description', 'N/A')}
 Subtitles: {video.get('subtitles', 'N/A')}
-Views: {video.get('view_count', 0):,}
-Likes: {video.get('like_count', 0):,}
-Duration: {video.get('duration', 0)} seconds
+Views: {video.get('view_count') or 0:,}
+Likes: {video.get('like_count') or 0:,}
+Duration: {video.get('duration') or 'unknown'} seconds
 Channel: {video.get('channel', 'N/A')}
 """
         videos_info.append(video_info)
     
     # Create comprehensive prompt for Gemini
-    prompt = f"""You are an expert educational content curator. Analyze these 5 YouTube videos for the topic "{topic_name}" in the subject "{subject}" at {difficulty_level} level.
+    prompt = f"""You are an expert educational content curator. Analyze these {len(videos)} YouTube videos for the topic "{topic_name}" in the subject "{subject}" at {difficulty_level} level.
 
 TASK: Select the BEST video and provide specific start/end times for the most relevant content.
 
@@ -220,54 +130,60 @@ REQUIRED OUTPUT FORMAT (JSON only, no other text):
 
 Respond with ONLY the JSON object, no additional text."""
 
-    # Try each API key until successful or all fail
-    for i, api_key in enumerate(api_keys):
-        try:
-            print(f"    Trying Gemini API key {i+1}/{len(api_keys)}...")
-            
-            genai.configure(api_key=api_key)
-            model = genai.GenerativeModel('gemini-2.0-flash-exp')
-            response = model.generate_content(prompt)
-            response_text = response.text.strip()
-            
-            # Parse JSON response
-            if response_text.startswith('```json'):
-                response_text = response_text[7:-3].strip()
-            elif response_text.startswith('```'):
-                response_text = response_text[3:-3].strip()
-            
-            analysis_result = json.loads(response_text)
-            print(f"    ✅ Success with API key {i+1}")
-            return analysis_result
-            
-        except json.JSONDecodeError as e:
-            print(f"    ⚠️ JSON parsing error with API key {i+1}: {e}. Trying next key...")
-            if i < len(api_keys) - 1:  # Not the last key
-                continue
-            else:  # Last key, all failed
-                return None
-                
-        except Exception as e:
-            error_msg = str(e).lower()
-            
-            # Check if it's a rate limit error for specific messaging
-            if any(term in error_msg for term in ['rate limit', 'quota', 'limit exceeded', 'too many requests']):
-                print(f"    ⚠️ Rate limit hit with API key {i+1}. Trying next key...")
-            else:
-                # For any other error, also try next key
-                print(f"    ⚠️ Error with API key {i+1}: {str(e)[:100]}... Trying next key...")
-            
-            # Continue to next key for ANY error (not just rate limits)
-            if i < len(api_keys) - 1:  # Not the last key
-                continue
-            else:  # Last key, all failed
-                print(f"    ❌ All {len(api_keys)} API keys failed")
-                return None
-    
-    return None
+    selection = None
+    try:
+        selection = _parse_json(generate_text(prompt)).get("selectedVideo")
+    except (GeminiError, ValueError, AttributeError) as e:
+        print(f"    ⚠️ Gemini analysis unusable, using top search result: {e}")
+    return {"selectedVideo": _resolve_selection(selection, videos)}
 
 
-def create_topic_structure(topic_name: str, analysis: Dict[str, Any], index: int) -> Dict[str, Any]:
+def _parse_json(text: str) -> Dict[str, Any]:
+    """Parse a JSON object, tolerating markdown fences and surrounding prose."""
+    match = re.search(r"\{.*\}", text, re.DOTALL)
+    if not match:
+        raise ValueError("no JSON object in response")
+    return json.loads(match.group(0))
+
+
+def _to_int(value: Any) -> Optional[int]:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _resolve_selection(selection: Any, videos: List[Dict]) -> Dict[str, Any]:
+    """Tie the model's answer back to a real search result.
+
+    URL and title always come from the search results, never from the model,
+    which can invent them. Timestamps are kept only if they fit the video.
+    """
+    selection = selection if isinstance(selection, dict) else {}
+    number = _to_int(selection.get("videoNumber"))
+    chosen = number is not None and 1 <= number <= len(videos)
+    video = videos[number - 1] if chosen else videos[0]
+
+    start = (_to_int(selection.get("startTimeMs")) or 0) if chosen else 0
+    end = (_to_int(selection.get("endTimeMs")) or 0) if chosen else 0
+    duration_ms = int(float(video.get("duration") or 0) * 1000)
+    if duration_ms:
+        end = min(end, duration_ms) if end > 0 else duration_ms
+    if start < 0 or start >= end:
+        start = 0
+
+    return {
+        "youtubeUrl": video.get("url") or "",
+        "title": video.get("title") or "",
+        "reason": (selection.get("reason") if chosen else None) or "Top search result for this topic",
+        "startTimeMs": start,
+        "endTimeMs": max(end, 0),
+        "contentQuality": selection.get("contentQuality", "medium") if chosen else "medium",
+        "relevanceScore": selection.get("relevanceScore", 0) if chosen else 0,
+    }
+
+
+def create_topic_structure(topic_name: str, analysis: Dict[str, Any], previous_topic_id: Optional[str] = None) -> Dict[str, Any]:
 
     
     selected_video = analysis.get('selectedVideo', {})
@@ -281,12 +197,8 @@ def create_topic_structure(topic_name: str, analysis: Dict[str, Any], index: int
     start_time_sec = int(start_time_ms / 1000) if start_time_ms else 0
     end_time_sec = int(end_time_ms / 1000) if end_time_ms else 0
     
-    # Generate prerequisites (topics depend on previous ones)
-    prerequisites = []
-    if index > 1:
-        # For now, just make each topic depend on the previous one
-        # In a real implementation, you might want more sophisticated dependency analysis
-        prerequisites = [f"previous-topic-{index-1}"]
+    # Topics form a sequence: each one builds on the one before it
+    prerequisites = [previous_topic_id] if previous_topic_id else []
     
     # Generate tags from topic name
     tags = generate_tags_from_topic(topic_name)
@@ -314,9 +226,6 @@ def create_topic_structure(topic_name: str, analysis: Dict[str, Any], index: int
 
 def generate_tags_from_topic(topic_name: str) -> List[str]:
 
-    
-    # Simple tag generation - extract key words
-    import re
     
     # Convert to lowercase and extract words
     words = re.findall(r'\b\w+\b', topic_name.lower())

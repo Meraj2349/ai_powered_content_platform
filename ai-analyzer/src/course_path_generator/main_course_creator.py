@@ -2,7 +2,8 @@
 
 import json
 import time
-from typing import Dict, Any
+import uuid
+from typing import Any, Callable, Dict, Optional
 
 # Import our custom modules
 from src.course_path_generator.get_topics import generate_learning_topics
@@ -10,16 +11,14 @@ from src.course_path_generator.get_youtube_videos import get_youtube_videos_for_
 from src.course_path_generator.create_course_path import create_course_path, print_course_path
 
 
-def fetch_and_analyze_topics_individually(topics: list[str], subject: str, difficulty_level: str) -> list[Dict[str, Any]]:
+def fetch_and_analyze_topics_individually(topics: list[str], subject: str, difficulty_level: str,
+                                          on_progress: Optional[Callable[[int, int], None]] = None) -> list[Dict[str, Any]]:
 
     
     # Import required modules
     from src.course_path_generator.get_youtube_videos import search_youtube_videos
     from src.course_path_generator.create_course_path import analyze_topic_videos_with_gemini_fallback, create_topic_structure
-    import os
-    
-    # We no longer need to configure Gemini API here since the fallback function handles it
-    
+
     # Configure yt-dlp options for video fetching with anti-detection
     ydl_opts = {
         'quiet': True,
@@ -27,7 +26,6 @@ def fetch_and_analyze_topics_individually(topics: list[str], subject: str, diffi
         'extract_flat': True,  # Only get basic info, don't process formats
         'skip_download': True,
         'ignoreerrors': True,  # Continue on errors
-        'no_check_certificate': True,  # Bypass SSL issues
         
         # Anti-detection measures
         'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -52,6 +50,8 @@ def fetch_and_analyze_topics_individually(topics: list[str], subject: str, diffi
     
     for i, topic in enumerate(topics, 1):
         print(f"\n  [{i}/{len(topics)}] Processing: '{topic}'")
+        if on_progress:
+            on_progress(i - 1, len(topics))
         
         try:
             # Step A: Fetch 5 videos for this topic
@@ -72,7 +72,8 @@ def fetch_and_analyze_topics_individually(topics: list[str], subject: str, diffi
             if best_video_analysis:
                 # Step C: Create topic structure
                 topic_structure = create_topic_structure(
-                    topic, best_video_analysis, i
+                    topic, best_video_analysis,
+                    analyzed_topics[-1]['id'] if analyzed_topics else None
                 )
                 analyzed_topics.append(topic_structure)
                 print(f"    ✅ Successfully analyzed '{topic}'")
@@ -86,7 +87,8 @@ def fetch_and_analyze_topics_individually(topics: list[str], subject: str, diffi
     return analyzed_topics
 
 
-def create_complete_course(subject: str, difficulty_level: str) -> Dict[str, Any]:
+def create_complete_course(subject: str, difficulty_level: str,
+                           on_progress: Optional[Callable[[int, int], None]] = None) -> Dict[str, Any]:
    
     
     print("🚀 Starting Complete Course Creation Process")
@@ -114,14 +116,16 @@ def create_complete_course(subject: str, difficulty_level: str) -> Dict[str, Any
         print("-" * 50)
         
         start_time = time.time()
-        analyzed_topics = fetch_and_analyze_topics_individually(topics, subject, difficulty_level)
+        analyzed_topics = fetch_and_analyze_topics_individually(topics, subject, difficulty_level, on_progress)
         step2_time = time.time() - start_time
         
         total_analyzed = len(analyzed_topics)
+        if not analyzed_topics:
+            raise RuntimeError("No videos could be found for any topic")
         print(f"✅ Fetched and analyzed {total_analyzed} topics in {step2_time:.2f} seconds")
         
         # Create final course path structure
-        course_id = f"course-{str(__import__('uuid').uuid4())}"
+        course_id = f"course-{str(uuid.uuid4())}"
         course_path = {
             "success": True,
             "data": {
@@ -161,7 +165,7 @@ def save_course_to_file(course_path: Dict[str, Any], subject: str, difficulty_le
     # Create filename
     safe_subject = subject.replace(' ', '_').replace('/', '_').lower()
     filename = f"course_{safe_subject}_{difficulty_level}.json"
-    filepath = f"w:/PythonProject1/{filename}"
+    filepath = filename
     
     try:
         with open(filepath, 'w', encoding='utf-8') as f:

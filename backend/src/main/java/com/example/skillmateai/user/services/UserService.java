@@ -45,6 +45,10 @@ public class UserService {
 
             if(infoType.equals("email")){
                 user = userRepository.findByEmail(userinfo);
+                if(user.isEmpty()){
+                    // New accounts are stored in lower case; the exact match above covers older ones
+                    user = userRepository.findByEmail(userinfo.trim().toLowerCase());
+                }
             }else if(infoType.equals("id")){
                 user = userRepository.findById(userinfo);
             }else{
@@ -72,6 +76,7 @@ public class UserService {
         try{
             log.info("Creating new user with email: {}", userEntity.getEmail());
 
+            userEntity.setEmail(userEntity.getEmail().trim().toLowerCase());
             userEntity.setId(GenerateAndValidateStringUtil.generateUniqueString());
             userEntity.setAccountEnabled(true);
             userEntity.setVerified(isVerified);
@@ -124,7 +129,7 @@ public class UserService {
 
             if(!passwordEncoder.matches(oldPassword, authenticatedUser.getPassword())){
                 log.warn("Password reset failed - old password mismatch for user: {}", authenticatedUser.getEmail());
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                         .body(createResponseUtil.createResponseBody(false, "Previous password did not match"));
 
             }else if(newPassword.length() < 8 || newPassword.length() > 50){
@@ -164,7 +169,7 @@ public class UserService {
                 String oldLastName = authenticatedUser.getLastName();
 
                 authenticatedUser.setFirstName(newFirstName.trim());
-                authenticatedUser.setLastName(newLastName.trim());
+                authenticatedUser.setLastName(newLastName != null ? newLastName.trim() : "");
                 userRepository.save(authenticatedUser);
                 log.info("Name successfully updated for user: {} from '{}' to '{}'", 
                     authenticatedUser.getEmail(), oldFirstName, newFirstName.trim());

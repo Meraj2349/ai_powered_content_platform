@@ -10,6 +10,6 @@ public interface UserVerificationRepository extends MongoRepository<UserVerifica
 
     Optional<UserVerificationEntity> findByUserEmail(String userEmail);
 
-    Boolean deleteByUserEmail(String userEmail);
+    long deleteByUserEmail(String userEmail);
 
 }

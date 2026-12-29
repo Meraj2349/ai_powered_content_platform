@@ -1,171 +1,133 @@
 """
-Simple FastAPI server for course creation.
-Takes subject and difficulty level, returns complete course path.
+FastAPI service that generates course paths.
+
+Generation runs in the background. Its state is tracked in the
+content_generationJob collection, which the Spring Boot API reads.
 """
 
 import os
-import sys
-from typing import Dict, Any, Optional
-from fastapi import FastAPI, HTTPException, BackgroundTasks, status
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from dotenv import load_dotenv
-
-# Add course_path_generator directory to path
-sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'course_path_generator'))
-
-# Import our course creation function
-from src.course_path_generator.main_course_creator import create_complete_course
-from src.db.mongo_client import get_database
+import secrets
 import time
 import uuid
-from datetime import datetime
+from typing import Optional
 
-# Collections names (constants)
+from dotenv import load_dotenv
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+# Must run before anything below reads the environment
+load_dotenv()
+
+from src.course_path_generator.main_course_creator import create_complete_course
+from src.db.mongo_client import get_database
+
+# Collection names, shared with the Spring Boot entities
 COURSE_COLLECTION = "content_coursePath"
 TOPIC_COLLECTION = "content_topic"
-# Best-guess defaults for user and progress collections; adjust via env if needed
+JOB_COLLECTION = "content_generationJob"
 USER_COLLECTION = os.getenv("USER_COLLECTION", "user")
 PROGRESS_COLLECTION = os.getenv("PROGRESS_COLLECTION", "content_userCourseProgress")
 
-def _persist_course_path(generation_result: dict, subject: str, difficulty: str, request_id: str, email: Optional[str] = None):
-    """Transform and store the generated course path & topics into MongoDB.
 
-    Mirrors the Spring Boot entity structure provided by user without changing generation logic.
-    """
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _update_job(request_id: str, **fields) -> None:
+    """Best effort: failing to report progress must not abort the generation."""
     try:
-        db = get_database()
-        data = generation_result.get("data", {})
-        course_meta = data.get("coursePath", {})
-        topics = data.get("topics", [])
-
-        # Insert topics first and collect their IDs
-        topic_ids = []
-        topic_documents = []
-        for t in topics:
-            topic_id = t.get("id") or f"topic-{uuid.uuid4()}"
-            video_info = t.get("videoInfo", {})
-            topic_doc = {
-                "_id": topic_id,
-                "name": t.get("name"),
-                "description": t.get("description"),
-                "videoInfo": {
-                    "youtubeUrl": video_info.get("youtubeUrl"),
-                    "title": video_info.get("title"),
-                    "startTime": video_info.get("startTime"),
-                    "endTime": video_info.get("endTime"),
-                },
-                "prerequisites": t.get("prerequisites", []),
-                "estimatedTimeMin": None,
-                "tags": t.get("tags", [])
-            }
-            topic_documents.append(topic_doc)
-            topic_ids.append(topic_id)
-
-        if topic_documents:
-            db[TOPIC_COLLECTION].insert_many(topic_documents)
-
-        # Optional: find user by email to link creator and seed progress
-        user_doc = None
-        user_id = None
-        user_display = None
-        if email:
-            try:
-                user_doc = db[USER_COLLECTION].find_one({"email": email})
-                if user_doc:
-                    user_id = user_doc.get("_id") or user_doc.get("id")
-                    user_display = user_doc.get("name") or user_doc.get("fullName") or email
-            except Exception as ue:
-                print(f"⚠️ User lookup failed for {email}: {ue}")
-
-        # Build course document matching Spring Boot CoursePathEntity shape
-        course_id = course_meta.get("id") or f"course-{uuid.uuid4()}"
-        course_doc = {
-            "_id": course_id,
-            "creatorId": user_id,
-            "title": course_meta.get("title", f"{subject} Learning Path"),
-            "description": course_meta.get("description"),
-            "targetLevel": course_meta.get("targetLevel", difficulty),
-            "createdAt": int(time.time() * 1000),
-            "createdBy": user_display or "analyzer-service",
-            "topics": topic_ids,
-            "reviews": [],
-            "averageRating": None,
-        }
-        db[COURSE_COLLECTION].insert_one(course_doc)
-        print(f"📦 Stored course {course_id} with {len(topic_ids)} topics in MongoDB")
-
-        # If we have a user, add back-references and create progress document
-        if user_id:
-            try:
-                # Add course to user's createdCoursePaths without duplicates
-                db[USER_COLLECTION].update_one(
-                    {"_id": user_id},
-                    {"$addToSet": {"createdCoursePaths": course_id}}
-                )
-            except Exception as ue:
-                print(f"⚠️ Failed to update user's createdCoursePaths for {user_id}: {ue}")
-
-            # Enroll user into the newly created course
-            try:
-                db[USER_COLLECTION].update_one(
-                    {"_id": user_id},
-                    {"$addToSet": {"enrolledCoursePaths": course_id}}
-                )
-                print(f"📝 Enrolled user {user_id} into course {course_id}")
-            except Exception as ue_enroll:
-                print(f"⚠️ Failed to enroll user {user_id} into course {course_id}: {ue_enroll}")
-
-            try:
-                now_ms = int(time.time() * 1000)
-                progress_id = f"progress-{uuid.uuid4()}"
-                progress_entries = [
-                    {
-                        "topicId": tid,
-                        "isCovered": False,
-                        "lastUpdated": now_ms
-                    }
-                    for tid in topic_ids
-                ]
-                progress_doc = {
-                    "_id": progress_id,
-                    "userId": user_id,
-                    "coursePathId": course_id,
-                    "startedAt": now_ms,
-                    "readiness": 0,
-                    "progress": progress_entries
-                }
-                db[PROGRESS_COLLECTION].insert_one(progress_doc)
-                print(f"🧭 Created progress {progress_id} for user {user_id} on course {course_id}")
-
-                # Add progress reference to user's progress list
-                try:
-                    db[USER_COLLECTION].update_one(
-                        {"_id": user_id},
-                        {"$addToSet": {"courseProgressList": progress_id}}
-                    )
-                except Exception as ue2:
-                    print(f"⚠️ Failed to update user's courseProgressList for {user_id}: {ue2}")
-            except Exception as pe:
-                print(f"⚠️ Failed to create progress for user {user_id}: {pe}")
+        get_database()[JOB_COLLECTION].update_one(
+            {"_id": request_id}, {"$set": {**fields, "updatedAt": _now_ms()}}
+        )
     except Exception as e:
-        print(f"❌ Persistence error: {e}")
+        print(f"⚠️ Could not update job {request_id}: {e}")
+
+
+def _persist_course_path(generation_result: dict, subject: str, difficulty: str, email: Optional[str] = None) -> str:
+    """Store a generated course in the shape the Spring Boot entities expect.
+
+    Returns the course ID. Raises if the course can't be stored.
+    """
+    db = get_database()
+    data = generation_result["data"]
+    course_meta = data["coursePath"]
+
+    topic_documents = []
+    for t in data["topics"]:
+        video = t.get("videoInfo", {})
+        topic_documents.append({
+            "_id": t["id"],
+            "name": t.get("name"),
+            "description": t.get("description"),
+            "videoInfo": {key: video.get(key) for key in ("youtubeUrl", "title", "startTime", "endTime")},
+            "prerequisites": t.get("prerequisites", []),
+            "estimatedTimeMin": _estimated_minutes(video),
+            "tags": t.get("tags", []),
+        })
+    topic_ids = [doc["_id"] for doc in topic_documents]
+
+    user = db[USER_COLLECTION].find_one({"email": email}) if email else None
+    user_id = user["_id"] if user else None
+    course_id = course_meta["id"]
+    now = _now_ms()
+
+    db[TOPIC_COLLECTION].insert_many(topic_documents)
+    db[COURSE_COLLECTION].insert_one({
+        "_id": course_id,
+        "creatorId": user_id,
+        "title": course_meta.get("title", f"{subject} Learning Path"),
+        "description": course_meta.get("description"),
+        "targetLevel": course_meta.get("targetLevel", difficulty),
+        "createdAt": now,
+        "createdBy": (user or {}).get("firstName") or "SkillMate AI",
+        "topics": topic_ids,
+        "reviews": [],
+        "averageRating": None,
+    })
+
+    # The creator is enrolled in their own course
+    if user_id:
+        db[PROGRESS_COLLECTION].insert_one({
+            "_id": f"progress-{uuid.uuid4()}",
+            "userId": user_id,
+            "coursePathId": course_id,
+            "startedAt": now,
+            "readiness": 0,
+            "progress": [{"topicId": tid, "isCovered": False, "lastUpdated": now} for tid in topic_ids],
+        })
+        db[USER_COLLECTION].update_one(
+            {"_id": user_id},
+            {"$addToSet": {"createdCoursePaths": course_id, "enrolledCoursePaths": course_id}},
+        )
+    print(f"📦 Stored course {course_id} with {len(topic_ids)} topics")
+    return course_id
+
+
+def _estimated_minutes(video: dict) -> Optional[int]:
+    seconds = (video.get("endTime") or 0) - (video.get("startTime") or 0)
+    return max(1, round(seconds / 60)) if seconds > 0 else None
+
 
 def _background_generate_and_store(subject: str, difficulty: str, request_id: str, email: Optional[str] = None):
-    """Background task wrapper that generates and persists the course path."""
-    print(f"🛠️ Background generation started for request {request_id}")
+    """Generate and store a course, recording the outcome on the job."""
+    print(f"🛠️ Generation started for request {request_id}")
     try:
-        result = create_complete_course(subject=subject, difficulty_level=difficulty)
-        if result.get("success"):
-            _persist_course_path(result, subject, difficulty, request_id, email=email)
-        else:
-            print(f"⚠️ Generation failed for {request_id}: {result.get('error')}")
+        _update_job(request_id, status="RUNNING")
+        result = create_complete_course(
+            subject=subject,
+            difficulty_level=difficulty,
+            on_progress=lambda done, total: _update_job(request_id, completedTopics=done, totalTopics=total),
+        )
+        if not result.get("success"):
+            raise RuntimeError(result.get("error") or "unknown error")
+        course_id = _persist_course_path(result, subject, difficulty, email)
+        _update_job(request_id, status="COMPLETED", coursePathId=course_id)
     except Exception as e:
-        print(f"💥 Unhandled error during background generation {request_id}: {e}")
-    print(f"✅ Background generation finished for request {request_id}")
+        # Details stay in the log: provider errors aren't meant for end users
+        print(f"❌ Generation failed for request {request_id}: {e}")
+        _update_job(request_id, status="FAILED", error="The course could not be generated. Please try again later.")
 
-# Load environment variables
-load_dotenv()
 
 # Initialize FastAPI app
 app = FastAPI(
@@ -185,27 +147,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Request model
 class CourseRequest(BaseModel):
-    subject: str
-    difficulty: str
-    email: str | None = None  # Optional user email to link creator and initialize progress
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "subject": "Python Programming",
-                "difficulty": "beginner",
-                "email": "user@example.com"
-            }
-        }
+    subject: str = Field(max_length=200, examples=["Python Programming"])
+    difficulty: str = Field(examples=["beginner"])
+    email: str | None = None  # Links the course to its creator and seeds their progress
 
-# Response model for success
-class CourseResponse(BaseModel):
-    success: bool
-    data: Dict[str, Any] = None
-    error: str = None
-    message: str = None
+
+def _check_api_key(provided: Optional[str]) -> None:
+    """Require the shared key when ANALYZER_API_KEY is set."""
+    expected = os.getenv("ANALYZER_API_KEY")
+    if expected and not secrets.compare_digest((provided or "").encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Invalid API key")
+
 
 @app.get("/")
 async def root():
@@ -230,61 +183,51 @@ async def health_check():
     }
 
 @app.post("/api/v1/generate-course-path", status_code=status.HTTP_202_ACCEPTED)
-async def create_course_endpoint(request: CourseRequest, background_tasks: BackgroundTasks):
-    """Accept course generation request and process asynchronously.
+def create_course_endpoint(
+    request: CourseRequest,
+    background_tasks: BackgroundTasks,
+    x_api_key: Optional[str] = Header(default=None),
+):
+    """Accept a generation request and process it in the background."""
+    _check_api_key(x_api_key)
 
-    Returns 202 immediately with a requestId that can be used by the caller to later
-    correlate stored course documents in MongoDB.
-    """
+    subject = request.subject.strip()
+    difficulty = request.difficulty.strip().lower()
+    valid_difficulties = ["beginner", "intermediate", "advanced"]
+    if difficulty not in valid_difficulties:
+        raise HTTPException(status_code=400, detail=f"Invalid difficulty level. Must be one of: {', '.join(valid_difficulties)}")
+    if not subject:
+        raise HTTPException(status_code=400, detail="Subject cannot be empty")
+
+    request_id = str(uuid.uuid4())
+    now = _now_ms()
     try:
-        valid_difficulties = ["beginner", "intermediate", "advanced"]
-        if request.difficulty.lower() not in valid_difficulties:
-            raise HTTPException(status_code=400, detail=f"Invalid difficulty level. Must be one of: {', '.join(valid_difficulties)}")
-        if not request.subject or not request.subject.strip():
-            raise HTTPException(status_code=400, detail="Subject cannot be empty")
-
-        request_id = str(uuid.uuid4())
-        print(f"⚡ Accepted generation request {request_id} for '{request.subject}' ({request.difficulty})")
-        background_tasks.add_task(
-            _background_generate_and_store,
-            request.subject.strip(),
-            request.difficulty.lower(),
-            request_id,
-            request.email
-        )
-
-        return {
-            "success": True,
-            "requestId": request_id,
-            "status": "accepted",
-            "message": "Course generation started. Poll MongoDB or future status endpoint for results.",
-            "subject": request.subject.strip(),
-            "difficulty": request.difficulty.lower(),
-            "email": request.email
-        }
-    except HTTPException:
-        raise
+        get_database()[JOB_COLLECTION].insert_one({
+            "_id": request_id,
+            "userEmail": request.email,
+            "subject": subject,
+            "difficulty": difficulty,
+            "status": "PENDING",
+            "completedTopics": 0,
+            "totalTopics": 0,
+            "createdAt": now,
+            "updatedAt": now,
+        })
     except Exception as e:
-        print(f"API Error (accept phase): {e}")
-        raise HTTPException(status_code=500, detail="Internal server error")
+        # Without the database the result could never be stored, so refuse up front
+        print(f"❌ Could not create job: {e}")
+        raise HTTPException(status_code=503, detail="Database unavailable")
 
-# Optional: Add more endpoints if needed
+    background_tasks.add_task(_background_generate_and_store, subject, difficulty, request_id, request.email)
+    return {
+        "success": True,
+        "requestId": request_id,
+        "status": "accepted",
+        "message": "Course generation started",
+    }
+
 
 if __name__ == "__main__":
     import uvicorn
-    
-    # Get port from environment or use default
-    port = int(os.getenv('PORT'))
-    host = os.getenv('HOST')
-    
-    print(f"Starting Course Creator API on {host}:{port}")
-    print(f"CORS Origins: {cors_origins}")
-    print("API Documentation: http://127.0.0.1:8000/docs")
-    
-    # Use the app directly instead of reload for this setup
-    uvicorn.run(
-        "main:app",  # Use module:app format for reload to work
-        host=host, 
-        port=port,
-        reload=False  # Disable reload when running directly
-    )
+
+    uvicorn.run(app, host=os.getenv("HOST", "0.0.0.0"), port=int(os.getenv("PORT", "8000")))

@@ -103,6 +103,12 @@ public class ForgotPasswordController {
                         .body(createResponseUtil.createResponseBody(false, "New password is required"));
             }
             
+            // Checked before the one-time code is consumed
+            if(request.getNewPassword().length() < 8 || request.getNewPassword().length() > 50){
+                return ResponseEntity.badRequest()
+                        .body(createResponseUtil.createResponseBody(false, "Password must be between 8 and 50 characters"));
+            }
+
             String email = request.getEmail();
             String verificationCode = request.getVerificationCode();
             String newPassword = request.getNewPassword();
