@@ -75,6 +75,7 @@ public class CreateContentResponseUtil {
             summaryMap.put("targetLevel", coursePath.getTargetLevel());
             summaryMap.put("createdAt", coursePath.getCreatedAt());
             summaryMap.put("createdBy", coursePath.getCreatedBy());
+            summaryMap.put("published", !Boolean.FALSE.equals(coursePath.getPublished()));
             summaryMap.put("averageRating", coursePath.getAverageRating());
             summaryMap.put("reviewCount", coursePath.getReviews() != null ? coursePath.getReviews().size() : 0);
             return summaryMap;

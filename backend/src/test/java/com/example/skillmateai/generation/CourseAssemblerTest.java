@@ -2,6 +2,7 @@ package com.example.skillmateai.generation;
 
 import com.example.skillmateai.MutableClock;
 import com.example.skillmateai.content.entities.CoursePathEntity;
+import com.example.skillmateai.content.services.CourseWriter;
 import com.example.skillmateai.content.entities.TopicEntity;
 import com.example.skillmateai.content.entities.UserCourseProgressEntity;
 import com.example.skillmateai.generation.domain.GenerationJob;
@@ -68,7 +69,7 @@ class CourseAssemblerTest {
     }
 
     private String assemble() {
-        return new CourseAssembler(mongo, users, videos(), clock).assemble(job()).orElseThrow();
+        return new CourseAssembler(users, videos(), clock, new CourseWriter(mongo, users, clock)).assemble(job()).orElseThrow();
     }
 
     private void assertComplete(String courseId) {
@@ -118,7 +119,7 @@ class CourseAssemblerTest {
             return mongo.insert((Object) call.getArgument(0));
         }).when(dying).insert(any(Object.class));
 
-        assertThatThrownBy(() -> new CourseAssembler(dying, users, videos(), clock).assemble(job())).hasMessage("killed");
+        assertThatThrownBy(() -> new CourseAssembler(users, videos(), clock, new CourseWriter(dying, users, clock)).assemble(job())).hasMessage("killed");
         assertComplete(assemble());
     }
 
@@ -136,7 +137,7 @@ class CourseAssemblerTest {
     @Test
     void nothingIsStoredForADeletedUser() {
         users.deleteById("u1");
-        assertThat(new CourseAssembler(mongo, users, videos(), clock).assemble(job())).isEmpty();
+        assertThat(new CourseAssembler(users, videos(), clock, new CourseWriter(mongo, users, clock)).assemble(job())).isEmpty();
         assertThat(mongo.count(new Query(), CoursePathEntity.class)).isZero();
         assertThat(mongo.count(new Query(), TopicEntity.class)).isZero();
     }
@@ -149,7 +150,7 @@ class CourseAssemblerTest {
             return users.addCreatedCourse(call.getArgument(0), call.getArgument(1));
         }).when(deletedLater).addCreatedCourse(any(), any());
 
-        assertThat(new CourseAssembler(mongo, deletedLater, videos(), clock).assemble(job())).isEmpty();
+        assertThat(new CourseAssembler(deletedLater, videos(), clock, new CourseWriter(mongo, deletedLater, clock)).assemble(job())).isEmpty();
         assertThat(users.count()).isZero();
         assertThat(mongo.count(new Query(), UserCourseProgressEntity.class)).isZero();
         assertThat(mongo.count(new Query(), CoursePathEntity.class)).isZero();

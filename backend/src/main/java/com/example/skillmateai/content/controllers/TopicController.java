@@ -34,7 +34,7 @@ public class TopicController {
                 return verificationResult;
             }
 
-            TopicEntity topic = topicService.getTopicById(topicId);
+            TopicEntity topic = topicService.getVisibleTopic(topicId);
             return ResponseEntity.ok(createContentResponseUtil.withData(true, "Topic fetched successfully", "topic", topic));
         } catch (org.springframework.web.server.ResponseStatusException e){
             return ResponseEntity.status(e.getStatusCode())

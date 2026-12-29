@@ -1,10 +1,10 @@
 import { CheckCircleIcon } from "@heroicons/react/24/solid";
 import React, { useCallback, useEffect, useState } from "react";
-import { useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Alert, Card, LevelBadge, ProgressBar, Spinner } from "../components/ui";
 import { useAuth } from "../contexts/useAuth";
-import type { Course, Progress, Review, Topic } from "../services/api";
-import { courseAPI, errorMessage } from "../services/api";
+import type { Course, CourseAccess, Progress, Review, Topic } from "../services/api";
+import { courseAPI, errorMessage, newRequestKey } from "../services/api";
 import { youtubeEmbedUrl } from "../services/youtube";
 
 export const CoursePage: React.FC = () => {
@@ -15,7 +15,10 @@ export const CoursePage: React.FC = () => {
 const CourseView: React.FC<{ id: string }> = ({ id }) => {
   // Passed along right after the course was generated
   const skippedTopics: string[] = useLocation().state?.skippedTopics ?? [];
+  const navigate = useNavigate();
   const [course, setCourse] = useState<Course | null>(null);
+  const [access, setAccess] = useState<CourseAccess>({ owner: false, editable: false });
+  const [copyKey] = useState(newRequestKey);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -34,6 +37,7 @@ const CourseView: React.FC<{ id: string }> = ({ id }) => {
       ]);
       setCourse(courseResponse.data.coursePath);
       setTopics(courseResponse.data.topics);
+      setAccess(courseResponse.data.access);
       setProgress(progressResponse?.data.progress ?? null);
     } catch (err) {
       setError(errorMessage(err, "Failed to load the course"));
@@ -71,6 +75,18 @@ const CourseView: React.FC<{ id: string }> = ({ id }) => {
       await load();
     }, "Failed to enroll");
 
+  const copyAndEdit = () =>
+    run(async () => {
+      const { data } = await courseAPI.copy(id, copyKey);
+      navigate(`/courses/${data.coursePathId}/edit`);
+    }, "Failed to copy the course");
+
+  const setPublished = (published: boolean) =>
+    run(async () => {
+      await courseAPI.setPublished(id, published);
+      setCourse((current) => current && { ...current, published });
+    }, "Failed to change who can see the course");
+
   const toggle = (topic: Topic) =>
     run(async () => {
       if (!progress) return;
@@ -97,6 +113,8 @@ const CourseView: React.FC<{ id: string }> = ({ id }) => {
       setTopics((all) => all.map((t) => (t.id === topic.id ? { ...t, videoId: next } : t)));
     }, "Failed to switch the video");
 
+  const isPrivate = course?.published === false;
+
   if (!course) return error ? <Alert>{error}</Alert> : <Spinner />;
 
   return (
@@ -115,7 +133,13 @@ const CourseView: React.FC<{ id: string }> = ({ id }) => {
           {!!course.reviews?.length &&
             !!course.averageRating &&
             ` · ★ ${course.averageRating.toFixed(1)} (${course.reviews.length})`}
+          {course.originalAuthor && ` · Based on a course by ${course.originalAuthor}`}
         </p>
+        {isPrivate && access.owner && (
+          <p className="text-sm text-gray-600 mb-4">
+            Only you can see this course until you publish it.
+          </p>
+        )}
         {progress ? (
           <ProgressBar value={progress.readiness} label="Your progress" />
         ) : (
@@ -123,6 +147,22 @@ const CourseView: React.FC<{ id: string }> = ({ id }) => {
             Enroll to track progress
           </button>
         )}
+        <div className="flex flex-wrap gap-2 mt-4">
+          {access.editable ? (
+            <Link to={`/courses/${id}/edit`} className="btn-secondary">
+              Edit course
+            </Link>
+          ) : (
+            <button onClick={copyAndEdit} disabled={busy} className="btn-secondary">
+              Copy and edit
+            </button>
+          )}
+          {access.owner && (isPrivate || access.editable) && (
+            <button onClick={() => setPublished(isPrivate)} disabled={busy} className="btn-secondary">
+              {isPrivate ? "Publish" : "Make private"}
+            </button>
+          )}
+        </div>
       </Card>
       <Alert>{error}</Alert>
       {skippedTopics.length > 0 && (

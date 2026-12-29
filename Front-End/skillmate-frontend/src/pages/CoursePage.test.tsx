@@ -1,10 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import { expect, it } from "vitest";
 import { AuthProvider } from "../contexts/AuthContext";
-import type { Topic } from "../services/api";
+import type { Course, CourseAccess, Topic } from "../services/api";
 import { server } from "../test/server";
 import { CoursePage } from "./CoursePage";
 
@@ -19,10 +19,14 @@ const loops: Topic = {
   videoIds: [A, B],
 };
 
-const open = async (topic: Topic, enrolled = true) => {
+const EditStub = () => <p>Editing {useParams().id}</p>;
+
+const publicAccess: CourseAccess = { owner: false, editable: false };
+
+const open = async (topic: Topic, enrolled = true, course: Partial<Course> = {}, access = publicAccess) => {
   server.use(
     http.get(`${COURSE}/c1`, () =>
-      HttpResponse.json({ coursePath: { id: "c1", title: "Python", createdAt: 0 }, topics: [topic] })
+      HttpResponse.json({ coursePath: { id: "c1", title: "Python", createdAt: 0, ...course }, topics: [topic], access })
     ),
     http.get(`${COURSE}/progress/c1`, () =>
       enrolled
@@ -35,6 +39,7 @@ const open = async (topic: Topic, enrolled = true) => {
       <AuthProvider>
         <Routes>
           <Route path="/courses/:id" element={<CoursePage />} />
+          <Route path="/courses/:id/edit" element={<EditStub />} />
         </Routes>
       </AuthProvider>
     </MemoryRouter>
@@ -103,4 +108,48 @@ it("shows older courses as before", async () => {
   await open({ ...loops, description: "Learn about Loops - Short and clear" });
   expect(screen.getByText("Learn about Loops - Short and clear")).toBeInTheDocument();
   expect(screen.queryByText("Why this video:")).toBeNull();
+});
+
+it("copies a course in order to edit it, once per click", async () => {
+  const keys: (string | null)[] = [];
+  server.use(
+    http.post(`${COURSE}/c1/copy`, ({ request }) => {
+      keys.push(request.headers.get("Idempotency-Key"));
+      return keys.length === 1 ? HttpResponse.error() : HttpResponse.json({ coursePathId: "c2" });
+    })
+  );
+  await open(loops);
+  expect(screen.queryByRole("link", { name: "Edit course" })).toBeNull();
+  const copy = screen.getByRole("button", { name: "Copy and edit" });
+  await userEvent.click(copy);
+  expect(await screen.findByText(/Cannot reach the server/)).toBeInTheDocument();
+  await userEvent.click(copy);
+  expect(await screen.findByText("Editing c2")).toBeInTheDocument();
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+});
+
+it("lets the owner edit and publish a private course", async () => {
+  const sent: unknown[] = [];
+  server.use(
+    http.put(`${COURSE}/c1/published`, async ({ request }) => {
+      sent.push(await request.json());
+      return HttpResponse.json({});
+    })
+  );
+  await open(loops, true, { published: false, originalAuthor: "Grace" }, { owner: true, editable: true });
+  expect(screen.getByRole("link", { name: "Edit course" })).toHaveAttribute("href", "/courses/c1/edit");
+  expect(screen.getByText(/Only you can see this course/)).toBeInTheDocument();
+  expect(screen.getByText(/Based on a course by Grace/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Make private" }));
+  expect(await screen.findByRole("button", { name: "Publish" })).toBeInTheDocument();
+  expect(sent).toEqual([{ published: true }, { published: false }]);
+});
+
+it("offers the owner a copy once others learn with the course", async () => {
+  await open(loops, true, {}, { owner: true, editable: false });
+  expect(screen.getByRole("button", { name: "Copy and edit" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Edit course" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Make private" })).toBeNull();
 });

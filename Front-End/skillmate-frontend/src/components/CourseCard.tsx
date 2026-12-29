@@ -2,6 +2,7 @@ import {
   AcademicCapIcon,
   BookOpenIcon,
   ClockIcon,
+  LockClosedIcon,
   StarIcon,
 } from "@heroicons/react/24/outline";
 import React from "react";
@@ -45,6 +46,12 @@ const CourseCard: React.FC<{ course: CourseSummary }> = ({ course }) => (
             {course.topicCount} {course.topicCount === 1 ? "topic" : "topics"}
           </span>
         </span>
+        {course.published === false && (
+          <span className="flex items-center space-x-1">
+            <LockClosedIcon className="h-4 w-4" />
+            <span>Private</span>
+          </span>
+        )}
         {!!course.reviewCount && !!course.averageRating && (
           <span className="flex items-center space-x-1">
             <StarIcon className="h-4 w-4 text-yellow-500" />

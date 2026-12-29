@@ -114,6 +114,8 @@ export interface CourseSummary {
   targetLevel?: string;
   createdAt: number;
   createdBy?: string;
+  /** False if only its creator can see it. */
+  published?: boolean;
   topicCount: number;
   averageRating?: number | null;
   reviewCount?: number;
@@ -156,8 +158,18 @@ export interface Course {
   targetLevel?: string;
   createdAt: number;
   createdBy?: string;
+  /** Set if this is a copy of someone's course. */
+  originalAuthor?: string | null;
+  /** False if only its creator can see it. */
+  published?: boolean | null;
   reviews?: Review[] | null;
   averageRating?: number | null;
+}
+
+/** What the current user can do with a course. It can be edited until somebody else learns with it. */
+export interface CourseAccess {
+  owner: boolean;
+  editable: boolean;
 }
 
 export interface Progress {
@@ -228,6 +240,10 @@ export const userAPI = {
 
 const COURSE = "/content/course-path";
 
+/** Lets the server recognise a repeated request, e.g. when its first answer got lost. */
+// crypto.randomUUID is missing on plain http, and keys only need to be unique per user
+export const newRequestKey = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
 export const courseAPI = {
   generate: (subject: string, difficulty: string, requestKey: string) =>
     api.post<{ requestId: string }>(
@@ -261,7 +277,14 @@ export const courseAPI = {
       params: { subject, difficulty },
     }),
   getById: (id: string) =>
-    api.get<{ coursePath: Course; topics: Topic[] }>(`${COURSE}/${id}`),
+    api.get<{ coursePath: Course; topics: Topic[]; access: CourseAccess }>(`${COURSE}/${id}`),
+  /** Creates a private copy that belongs to the learner. */
+  copy: (id: string, requestKey: string) =>
+    api.post<{ coursePathId: string }>(`${COURSE}/${id}/copy`, null, {
+      headers: { "Idempotency-Key": requestKey },
+    }),
+  setPublished: (id: string, published: boolean) =>
+    api.put(`${COURSE}/${id}/published`, { published }),
   enroll: (coursePathId: string) =>
     api.post(`${COURSE}/enroll`, { coursePathId }),
   addReview: (coursePathId: string, rating: number, comment: string) =>

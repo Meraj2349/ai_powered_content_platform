@@ -13,6 +13,7 @@ public interface UserCourseProgressRepository extends MongoRepository<UserCourse
     List<UserCourseProgressEntity> findByUserId(String userId);
     Optional<UserCourseProgressEntity> findByUserIdAndCoursePathId(String userId, String coursePathId);
     List<UserCourseProgressEntity> findByCoursePathId(String coursePathId);
+    boolean existsByCoursePathIdAndUserIdNot(String coursePathId, String userId);
     List<UserCourseProgressEntity> findByReadinessGreaterThanEqual(Integer readiness);
 
     // These change single fields, so that a learner's quick successive actions don't undo each other

@@ -30,6 +30,7 @@ public class TopicService {
     private final UserCourseProgressRepository userCourseProgressRepository;
     private final GetAuthenticatedUserUtil getAuthenticatedUserUtil;
     private final Videos videos;
+    private final CourseAccess courseAccess;
 
     public TopicEntity getTopicById(String topicId){
         try {
@@ -41,6 +42,12 @@ public class TopicService {
             log.error("Unexpected error fetching topic: {}", e.getMessage(), e);
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Internal error fetching topic");
         }
+    }
+
+    /** The topic, if the user may see a course it is in. */
+    public TopicEntity getVisibleTopic(String topicId){
+        courseAccess.requireVisibleTopic(topicId, getAuthenticatedUserUtil.getAuthenticatedUser());
+        return getTopicById(topicId);
     }
 
     /** The topics as the user sees them, with their choice of videos. */

@@ -3,8 +3,8 @@ package com.example.skillmateai.admin.services;
 import com.example.skillmateai.content.entities.CoursePathEntity;
 import com.example.skillmateai.content.entities.UserCourseProgressEntity;
 import com.example.skillmateai.content.repositories.CoursePathRepository;
-import com.example.skillmateai.content.repositories.TopicRepository;
 import com.example.skillmateai.content.repositories.UserCourseProgressRepository;
+import com.example.skillmateai.content.services.CourseDeletion;
 import com.example.skillmateai.generation.GenerationService;
 import com.example.skillmateai.user.entities.UserEntity;
 import com.example.skillmateai.user.repositories.UserRepository;
@@ -26,7 +26,7 @@ public class AdminService {
 
     private final UserRepository userRepository;
     private final CoursePathRepository coursePathRepository;
-    private final TopicRepository topicRepository;
+    private final CourseDeletion courseDeletion;
     private final UserCourseProgressRepository userCourseProgressRepository;
     private final UserVerificationRepository userVerificationRepository;
     private final GenerationService generationService;
@@ -98,23 +98,7 @@ public class AdminService {
             CoursePathEntity coursePath = coursePathRepository.findById(coursePathId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Course path not found"));
 
-            // Delete associated topics
-            if (coursePath.getTopics() != null && !coursePath.getTopics().isEmpty()) {
-                topicRepository.deleteAllById(coursePath.getTopics());
-                log.info("Deleted {} topics for course path {}", coursePath.getTopics().size(), coursePathId);
-            }
-
-            // Delete user progress records for this course path
-            List<UserCourseProgressEntity> progressRecords = userCourseProgressRepository.findByCoursePathId(coursePathId);
-            if (!progressRecords.isEmpty()) {
-                userCourseProgressRepository.deleteAll(progressRecords);
-                log.info("Deleted {} progress records for course path {}", progressRecords.size(), coursePathId);
-            }
-
-            userRepository.removeCourseFromAllUsers(coursePathId);
-
-            // Finally delete the course path
-            coursePathRepository.delete(coursePath);
+            courseDeletion.delete(coursePath);
             log.info("Successfully deleted course path with ID: {}", coursePathId);
 
         } catch (ResponseStatusException e) {

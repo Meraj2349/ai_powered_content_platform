@@ -9,7 +9,7 @@ import { useNavigate } from "react-router-dom";
 import { CourseGrid } from "../../components/CourseCard";
 import { Card, ProgressBar, Spinner } from "../../components/ui";
 import type { CourseSummary, GenerationJob } from "../../services/api";
-import { courseAPI, errorMessage } from "../../services/api";
+import { courseAPI, errorMessage, newRequestKey } from "../../services/api";
 import { TopicReview } from "./TopicReview";
 
 const POLL_INTERVAL_MS = 4000;
@@ -167,9 +167,6 @@ const GenerationProgress: React.FC<{
     </div>
   );
 };
-
-// crypto.randomUUID is missing on plain http, and keys only need to be unique per user
-const newRequestKey = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 const GenerateForm: React.FC<{
   initialError: string;

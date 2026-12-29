@@ -127,6 +127,29 @@ public class CoursePathController {
         return ResponseEntity.ok(createContentResponseUtil.withData(true, "Existing courses fetched", "coursePaths", existing));
     }
 
+    /** Creates a private copy the user can edit. Repeating it with the same key makes no second copy. */
+    @PostMapping("/{coursePathId}/copy")
+    public ResponseEntity<Map<String,Object>> copy(@PathVariable String coursePathId,
+                                                   @RequestHeader(value = "Idempotency-Key", required = false) String requestKey){
+        ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
+        if (verificationResult != null) {
+            return verificationResult;
+        }
+        return ResponseEntity.ok(createContentResponseUtil.withData(true, "Course copied", "coursePathId", coursePathService.copy(coursePathId, requestKey)));
+    }
+
+    record PublishRequest(boolean published) {}
+
+    @PutMapping("/{coursePathId}/published")
+    public ResponseEntity<Map<String,Object>> setPublished(@PathVariable String coursePathId, @RequestBody PublishRequest request){
+        ResponseEntity<Map<String, Object>> verificationResult = createContentResponseUtil.validateUserVerification();
+        if (verificationResult != null) {
+            return verificationResult;
+        }
+        coursePathService.setPublished(coursePathId, request.published());
+        return ResponseEntity.ok(createContentResponseUtil.basic(true, request.published() ? "Course published" : "Course hidden"));
+    }
+
     @PostMapping("/review")
     public ResponseEntity<Map<String,Object>> addReview(@RequestBody AddReviewRequest request){
         try {
@@ -170,7 +193,8 @@ public class CoursePathController {
             }
             
             CoursePathEntity coursePath = coursePathService.getCoursePathById(coursePathId);
-            return ResponseEntity.ok(createContentResponseUtil.withData(true, "Course path fetched successfully", "coursePath", coursePath, "topics", topicService.forLearner(coursePath, coursePathService.getTopics(coursePath))));
+            return ResponseEntity.ok(createContentResponseUtil.withMultipleData(true, "Course path fetched successfully", "coursePath", coursePath,
+                    "topics", topicService.forLearner(coursePath, coursePathService.getTopics(coursePath)), "access", coursePathService.getMyAccess(coursePath)));
         } catch (org.springframework.web.server.ResponseStatusException e){
             return ResponseEntity.status(e.getStatusCode())
                     .body(createContentResponseUtil.basic(false, e.getReason() == null ? "Request failed" : e.getReason()));

@@ -81,6 +81,15 @@ public abstract class ApiTest {
         return jwt;
     }
 
+    /** Sends a request as the user the token belongs to. */
+    protected JsonNode as(String jwt, MockHttpServletRequestBuilder request, Object body, int status) throws Exception {
+        return send(request.header("Authorization", "Bearer " + jwt), body, status);
+    }
+
+    protected String userId(String email) {
+        return users.findByEmail(email).orElseThrow().getId();
+    }
+
     protected JsonNode work(String path, Object body, int status) throws Exception {
         return send(post("/internal/" + path).header("X-API-Key", KEY), body, status);
     }

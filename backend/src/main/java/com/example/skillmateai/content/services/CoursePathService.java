@@ -35,6 +35,8 @@ public class CoursePathService {
     private final GetAuthenticatedUserUtil getAuthenticatedUserUtil;
     private final UserRepository userRepository;
     private final TopicRepository topicRepository;
+    private final CourseAccess courseAccess;
+    private final CourseCopies courseCopies;
 
     public Map<String,Object> getMyCoursePaths(){
         try {
@@ -76,11 +78,7 @@ public class CoursePathService {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not authenticated");
             }
             
-            // Check if course path exists
-            CoursePathEntity coursePath = coursePathRepository.findById(coursePathId).orElse(null);
-            if(coursePath == null){
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Course path not found");
-            }
+            CoursePathEntity coursePath = courseAccess.findVisible(coursePathId, user);
             
             // Check if user already enrolled
             if(userCourseProgressRepository.findByUserIdAndCoursePathId(user.getId(), coursePathId).isPresent()){
@@ -178,8 +176,7 @@ public class CoursePathService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rating must be between 1 and 5");
             }
             
-            CoursePathEntity coursePath = coursePathRepository.findById(coursePathId)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Course path not found"));
+            CoursePathEntity coursePath = courseAccess.findVisible(coursePathId, user);
             
             // Check if user already reviewed
             if(coursePath.getReviews() != null && coursePath.getReviews().stream()
@@ -231,18 +228,32 @@ public class CoursePathService {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not authenticated");
             }
             
-            Optional<CoursePathEntity> coursePathOpt = coursePathRepository.findById(coursePathId);
-            if(coursePathOpt.isEmpty()){
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Course path not found");
-            }
-            
-            return coursePathOpt.get();
+            return courseAccess.findVisible(coursePathId, user);
         } catch (ResponseStatusException e){
             throw e;
         } catch (Exception e){
             log.error("Unexpected error fetching course path by ID: {}", e.getMessage(), e);
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Internal error fetching course path");
         }
+    }
+
+    /** What the user can do with the course. */
+    public CourseAccess.Access getMyAccess(CoursePathEntity coursePath){
+        return courseAccess.of(coursePath, getAuthenticatedUserUtil.getAuthenticatedUser());
+    }
+
+    /** Creates a private copy that belongs to the user, and returns its ID. */
+    public String copy(String coursePathId, String requestKey){
+        CoursePathEntity original = getCoursePathById(coursePathId);
+        return courseCopies.copy(original, getTopics(original), getAuthenticatedUserUtil.getAuthenticatedUser(), requestKey);
+    }
+
+    public void setPublished(String coursePathId, boolean published){
+        CoursePathEntity coursePath = courseAccess.findOwn(coursePathId, getAuthenticatedUserUtil.getAuthenticatedUser());
+        if(!published && courseAccess.hasOtherLearners(coursePath)){
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Other learners are enrolled in this course, so it has to stay public");
+        }
+        coursePathRepository.setPublished(coursePathId, published);
     }
 
     /** The best-rated courses for the same subject and level, ignoring case and spacing. */
